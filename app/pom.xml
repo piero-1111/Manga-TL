@@ -1,17 +1,217 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+    pom.xml - Archivo de configuración principal de Maven.
+    Maven lee este archivo para saber qué librerías descargar,
+    como compilar el proyecto y como generar el .exe final.
+-->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+         http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-
+    <!-- Identidad del proyecto - estas tres líneas identifican
+         este proyecto de forma unica en todo el sistema Maven -->
     <groupId>com.mangatl</groupId>
     <artifactId>mangatl</artifactId>
-    <version>1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
 
     <properties>
+        <!--Version Java 21 porque es la version TLS más reciente -->
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
+
+        <!-- UTF-8 obligatorio - sin esto Maven puede corromper
+             archivos que contengan caracteres japoneses y coreanos-->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+
+        <!--Version de JavaFX - la declararemos una vez aca y la
+            reutilizamos en cada módulo de JavaFX que usemos -->
+        <javafx.version>21.0.2</javafx.version>
+
+        <!--Clase principal- Maven necesita saber cuál clase
+            tiene le método main() para generar el .exe correctamente -->
+        <main.class>com.mangatl.Main</main.class>
     </properties>
 
+    <dependencies>
+        <!-- JavaFX - Framework de interfaz gráfica
+             Dividido en módulos para incluir solo lo necesario
+             El clasificador 'win' descarga los binarios de Windows. -->
+        <!-- Controles visuales: botones, tablas, listas, campos de texto-->
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-controls</artifactId>
+            <version>${javafx.version}</version>
+            <classifier>win</classifier>
+        </dependency>
+        <!-- FXML: permite diseñar pantallas en archivos .fxml
+             en lugar de construir la UI enteramente en código Java -->
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-fxml</artifactId>
+            <version>${javafx.version}</version>
+            <classifier>win</classifier>
+        </dependency>
+        <!-- Graficos base: canvas, colores, transformaciones de imagen -
+             necesario para el editor donde se dibujan los globos-->
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-graphics</artifactId>
+            <version>${javafx.version}</version>
+            <classifier>win</classifier>
+        </dependency>
+
+        <!-- Jackson - Serialización y deserialización de JSON
+             convierte JSON en objetos java y viceversa -->
+        <!-- Módulo principal de Jackson - el más usado -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>2.16.1</version>
+        </dependency>
+        <!-- Soporte para fecha y hora en java 8+
+             Lo necesitamos para deserializar plan_expires_at del servidor -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+            <version>2.16.1</version>
+        </dependency>
+        <!--PDFBox - Lectura y escritura de archivos PDF -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.1</version>
+        </dependency>
+        <!-- COMMONS COMPRESS - Lectura y escritura de CBZ y CBR
+             CBZ y CBR son básicamente archivos ZIP y RAR con extensión diferente -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-compress</artifactId>
+            <version>1.26.0</version>
+        </dependency>
+        <!--BOUNCY CASTLE - Criptografía para token offline
+            Cifra el JWT local que permite usar la app sin internet
+            por hasta 7 días (el token se renueva cada vez que se inicia la app) -->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>1.77</version>
+        </dependency>
+        <!--LOGGING - SLF4J como interfaz, logback como inplementación
+            Separados para poder cambiar logback por otro sistema
+            sin modificar ninguna línea de código del proyecto. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>2.0.11</version>
+        </dependency>
+        <!-- La implemetación - hace el trabajo real de escribir los logs-->
+        <dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
+            <version>1.4.14</version>
+        </dependency>
+        <!--COMMONS CONFIGURATION2 - Archivo de configuración
+            Lee y escribe el archivo .properties donde guardamos
+            API keys y preferecias del usuario -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-configuration2</artifactId>
+            <version>2.10.1</version>
+        </dependency>
+        <!--Requerido por commons-configuration2 para funcionar -->
+        <dependency>
+            <groupId>commons-beanutils</groupId>
+            <artifactId>commons-beanutils</artifactId>
+            <version>1.9.4</version>
+        </dependency>
+        <!-- UTILIDADES GENERALES -->
+        <!-- Utilidad para Strings, arrays, reflexion -
+             reduce código boilerplate que repetiríamos constantemente -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-lang3</artifactId>
+            <version>3.14.0</version>
+        </dependency>
+        <!-- Utilidades para operaciones con archivos y directorios -
+             copiar, mover, leer en una líena de código -->
+        <dependency>
+            <groupId>commons-io</groupId>
+            <artifactId>commons-io</artifactId>
+            <version>2.15.1</version>
+        </dependency>
+        <!-- TESTING - Solo se usa al correr tests, no se incluye en el .exe final -->
+        <!-- JUnit 5 - Framework de testing estándar en Java -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.10.1</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- Mockito - Simula el servidor y los providers en los test
+             sin necesitar conexión real a internet -->
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+            <version>5.8.0</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <!-- Compilador - Configura Java 21 y UFT-8
+                 Sin este plugin Maven podría compilar con una version
+                 de Java distinta e incompatible. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.12.1</version>
+                <configuration>
+                    <source>21</source>
+                    <target>21</target>
+                    <encoding>UTF-8</encoding>
+                </configuration>
+            </plugin>
+            <!-- JavaFX - <Permite ejecutar la app durante desarrollo
+                 Comando: mvn javafx:run
+                 Configura automáticamente el module-path de JavaFX-->
+            <plugin>
+                <groupId>org.openjfx</groupId>
+                <artifactId>javafx-maven-plugin</artifactId>
+                <version>0.0.8</version>
+                <configuration>
+                    <mainClass>${main.class}</mainClass>
+                </configuration>
+            </plugin>
+            <!--SHADE - Genera el fat JAR con todo incluido
+                Un fat JAR es un único .jar que contiene el código
+                y todas las dependencias adentro - listo para
+                convertir a .exe-->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.5.1</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <transformers>
+                                <!-- Le dice a shade cuál es la clase principal
+                                     para que el .jar sea ejecutable directamente -->
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>${main.class}</mainClass>
+                                </transformer>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+        </plugins>
+    </build>
 </project>
