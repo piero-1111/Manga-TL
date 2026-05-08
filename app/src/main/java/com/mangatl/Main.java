@@ -1,9 +1,10 @@
 package com.mangatl;
 
-import com.mangatl.ui.screens.WelcomeScreen;
 import javafx.application.Application;
 import javafx.scene.Scene;
+import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
+import com.mangatl.controllers.ScreenController;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,6 +20,11 @@ public class Main extends Application {
     //Logger para registrar eventos del ciclo de vida de la app-
     //usamos SLF4J como interfaz para no depender de logback directamente
     private static final Logger logger = LoggerFactory.getLogger(Main.class);
+
+    // Controlador de pantallas que gestionara la navegacion entre vistas.
+    // Se guarda como atributo de la clase para poder usarlo desde otros
+    // metodos de la aplicacion en el futuro.
+    private ScreenController screenController;
 
     /**
      * Método de entrada de Java - lo primero que ejecuta la JVM
@@ -55,13 +61,17 @@ public class Main extends Application {
      */
     @Override
     public void start(Stage stage) throws Exception {
-        //Creamos la pantalla de bienvenida para mostrar una UI inicial en lugar de un contenedor vacío.
-        WelcomeScreen welcomeScreen = new WelcomeScreen();
-
-        //La Scene es el contenido dentro del Stage
-        //el Stage es la ventana, la Scene es lo que se ve dentro
-        //900x600 es el tamaño inicial de la ventana
-        Scene scene = new Scene(welcomeScreen, 900, 600);
+        // Creamos un BorderPane raiz y lo usamos como contenedor principal de la Scene.
+        BorderPane root = new BorderPane();
+        // Instanciamos el ScreenController pasando la raiz para que gestione las vistas.
+        ScreenController controller = new ScreenController(root);
+        // Guardamos el controlador en el atributo de la clase para su uso posterior.
+        this.screenController = controller;
+        // Mostramos la pantalla de bienvenida usando el ScreenController para centralizar la navegacion.
+        controller.showWelcomeScreen();
+        // La Scene es el contenido dentro del Stage; usamos la raiz BorderPane creada arriba.
+        // 900x600 es el tamaño inicial de la ventana
+        Scene scene = new Scene(root, 900, 600);
         //Titulo que aparece en la barra superior de la ventana
         stage.setTitle("Manga-TL");
         //Tamaño mínimo para que el usuario no pueda achicar
