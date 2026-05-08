@@ -39,7 +39,8 @@ public class ScreenController {
      */
     public void showWelcomeScreen() {
         // Instanciamos la vista de bienvenida para mostrar contenido inicial.
-        WelcomeScreen welcome = new WelcomeScreen();
+        // Pasamos el controlador actual al constructor para que la pantalla pueda navegar.
+        WelcomeScreen welcome = new WelcomeScreen(this);
         // Colocamos la vista en el area central del BorderPane.
         this.rootPane.setCenter(welcome);
         // Registramos el cambio de pantalla en el log para auditoria y debug.
