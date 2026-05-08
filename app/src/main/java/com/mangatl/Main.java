@@ -1,8 +1,8 @@
 package com.mangatl;
 
+import com.mangatl.ui.screens.WelcomeScreen;
 import javafx.application.Application;
 import javafx.scene.Scene;
-import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,19 +55,18 @@ public class Main extends Application {
      */
     @Override
     public void start(Stage stage) throws Exception {
-        //Por ahora usamos un StackPane vacío como contenido temporal
-        //en el paso 2 lo remplazamos con la WelcomeScreen real
-        StackPane contenedorTemporal = new StackPane();
+        //Creamos la pantalla de bienvenida para mostrar una UI inicial en lugar de un contenedor vacío.
+        WelcomeScreen welcomeScreen = new WelcomeScreen();
 
         //La Scene es el contenido dentro del Stage
         //el Stage es la ventana, la Scene es lo que se ve dentro
         //900x600 es el tamaño inicial de la ventana
-        Scene scene = new Scene(contenedorTemporal, 900, 600);
+        Scene scene = new Scene(welcomeScreen, 900, 600);
         //Titulo que aparece en la barra superior de la ventana
         stage.setTitle("Manga-TL");
         //Tamaño mínimo para que el usuario no pueda achicar
         //la ventana hasta romper el layout
-        stage.setMaxWidth(800);
+        stage.setMinWidth(800);
         stage.setMinHeight(550);
 
         //Asignamos la scene al stage - sin esto la ventana está vacía
