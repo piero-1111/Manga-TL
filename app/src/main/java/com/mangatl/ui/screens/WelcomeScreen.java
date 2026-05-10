@@ -38,14 +38,12 @@ public class WelcomeScreen extends VBox {
         // Creamos el boton de acceso para reservar el lugar del flujo de autenticacion futuro.
         Button loginButton = new Button("Login");
 
-        // Conectamos el boton de crear cuenta a la navegacion hacia MainScreen.
-        createAccountButton.setOnAction(event -> this.screenController.showMainScreen());
-        // Conectamos el boton de login a la navegacion hacia MainScreen (por ahora mismo destino).
-        loginButton.setOnAction(event -> this.screenController.showMainScreen());
+        // Conectamos el boton de crear cuenta a la navegacion hacia RegisterScreen.
+        createAccountButton.setOnAction(event -> this.screenController.showRegisterScreen());
+        // Conectamos el boton de login a la navegacion hacia LoginScreen.
+        loginButton.setOnAction(event -> this.screenController.showLoginScreen());
 
         // Agregamos los nodos al contenedor en orden visual para construir la jerarquia de la pantalla.
         this.getChildren().addAll(titleLabel, subtitleLabel, createAccountButton, loginButton);
     }
 }
-
-

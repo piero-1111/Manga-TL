@@ -7,6 +7,12 @@ import com.mangatl.ui.screens.WelcomeScreen;
 import com.mangatl.ui.screens.MainScreen;
 import com.mangatl.ui.screens.EditorScreen;
 import com.mangatl.ui.screens.SettingsScreen;
+// Importamos pantallas de autenticacion para flujos de registro/login/verificacion.
+import com.mangatl.ui.screens.RegisterScreen;
+import com.mangatl.ui.screens.VerificationScreen;
+import com.mangatl.ui.screens.LoginScreen;
+// Importamos AuthController para manejar llamadas desde pantallas de autenticacion.
+import com.mangatl.controllers.AuthController;
 // Importamos SLF4J Logger para registrar cambios de pantalla y eventos importantes.
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,16 +27,37 @@ public class ScreenController {
     private static final Logger logger = LoggerFactory.getLogger(ScreenController.class);
     // Referencia al BorderPane principal donde se colocaran las pantallas en el centro.
     private final BorderPane rootPane;
+    // Referencia al controlador de autenticacion para pasarla a pantallas de login/registro.
+    // No es final para permitir inyeccion posterior mediante el setter cuando el AuthController
+    // se cree despues del ScreenController (inyeccion por setter).
+    private AuthController authController;
 
     /**
      * Construye el controlador de pantallas y guarda la referencia al BorderPane principal.
      * @param rootPane el BorderPane que actua como contenedor principal de la UI
+     * @param authController el controlador de autenticacion (puede ser null inicialmente)
      */
-    public ScreenController(BorderPane rootPane) {
+    public ScreenController(BorderPane rootPane, AuthController authController) {
         // Asignamos la referencia del BorderPane recibido al atributo interno.
         this.rootPane = rootPane;
+        // Asignamos la referencia del AuthController recibido (puede ser null inicialmente).
+        this.authController = authController;
         // Registramos la creacion del controlador para facilitar rastreo en logs.
-        logger.info("ScreenController inicializado con BorderPane principal");
+        logger.info("ScreenController inicializado con BorderPane principal y AuthController");
+    }
+
+    /**
+     * Inyecta el AuthController despues de la creacion del ScreenController.
+     * Este metodo permite crear primero el ScreenController y luego asignar
+     * el AuthController cuando este haya sido inicializado.
+     * @param authController instancia de AuthController a inyectar
+     */
+    public void setAuthController(AuthController authController) {
+        // Asignamos el AuthController recibido al atributo interno para que
+        // las pantallas de autenticacion puedan usarlo cuando sea necesario.
+        this.authController = authController;
+        // Registramos la inyeccion en el log para facilitar el debug y auditoria.
+        logger.info("AuthController inyectado en ScreenController");
     }
 
     /**
@@ -48,12 +75,53 @@ public class ScreenController {
     }
 
     /**
+     * Muestra la pantalla de registro (RegisterScreen) en el centro del BorderPane.
+     * Crea una nueva instancia de `RegisterScreen` pasando el `authController`.
+     */
+    public void showRegisterScreen() {
+        // Instanciamos la pantalla de registro usando el AuthController almacenado.
+        RegisterScreen register = new RegisterScreen(this.authController);
+        // Colocamos la vista de registro en el area central del BorderPane.
+        this.rootPane.setCenter(register);
+        // Registramos el evento de navegacion en el logger.
+        logger.info("Navegacion: mostrando RegisterScreen");
+    }
+
+    /**
+     * Muestra la pantalla de verificacion (VerificationScreen) en el centro del BorderPane.
+     * Crea una nueva instancia de `VerificationScreen` pasando el `authController` y el email.
+     * @param email direccion de correo a verificar
+     */
+    public void showVerificationScreen(String email) {
+        // Instanciamos la pantalla de verificacion con el email proporcionado.
+        VerificationScreen verification = new VerificationScreen(this.authController, email);
+        // Colocamos la vista de verificacion en el area central del BorderPane.
+        this.rootPane.setCenter(verification);
+        // Registramos el evento de navegacion en el logger.
+        logger.info("Navegacion: mostrando VerificationScreen para " + email);
+    }
+
+    /**
+     * Muestra la pantalla de login (LoginScreen) en el centro del BorderPane.
+     * Crea una nueva instancia de `LoginScreen` pasando el `authController`.
+     */
+    public void showLoginScreen() {
+        // Instanciamos la pantalla de login usando el AuthController almacenado.
+        LoginScreen login = new LoginScreen(this.authController);
+        // Colocamos la vista de login en el area central del BorderPane.
+        this.rootPane.setCenter(login);
+        // Registramos el evento de navegacion en el logger.
+        logger.info("Navegacion: mostrando LoginScreen");
+    }
+
+    /**
      * Muestra la pantalla principal (MainScreen) en el centro del BorderPane.
      * Crea una nueva instancia de `MainScreen` y la coloca con `setCenter()`.
      */
     public void showMainScreen() {
         // Instanciamos la pantalla principal para la navegacion principal de la app.
-        MainScreen main = new MainScreen();
+        // Pasamos el controlador actual al constructor para que la pantalla pueda navegar.
+        MainScreen main = new MainScreen(this);
         // Asignamos la pantalla al centro del BorderPane para que sea visible.
         this.rootPane.setCenter(main);
         // Registramos el evento de navegacion en el logger.
@@ -86,4 +154,3 @@ public class ScreenController {
         logger.info("Navegacion: mostrando SettingsScreen");
     }
 }
-

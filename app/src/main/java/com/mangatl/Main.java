@@ -5,6 +5,8 @@ import javafx.scene.Scene;
 import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import com.mangatl.controllers.ScreenController;
+import com.mangatl.services.AuthService;
+import com.mangatl.controllers.AuthController;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -63,8 +65,17 @@ public class Main extends Application {
     public void start(Stage stage) throws Exception {
         // Creamos un BorderPane raiz y lo usamos como contenedor principal de la Scene.
         BorderPane root = new BorderPane();
+        // Creamos el servicio de autenticacion que gestionara login/registro y tokens.
+        AuthService authService = new AuthService();
         // Instanciamos el ScreenController pasando la raiz para que gestione las vistas.
-        ScreenController controller = new ScreenController(root);
+        // Pasamos null como AuthController inicialmente; lo inyectaremos despues.
+        ScreenController controller = new ScreenController(root, null);
+        // Creamos el AuthController pasando el AuthService y el ScreenController para
+        // que pueda manejar flujos de autenticacion y navegar entre pantallas.
+        AuthController authController = new AuthController(authService, controller);
+        // Inyectamos el AuthController en el ScreenController mediante el setter para
+        // completar la referencia circular sin romper el orden de inicializacion.
+        controller.setAuthController(authController);
         // Guardamos el controlador en el atributo de la clase para su uso posterior.
         this.screenController = controller;
         // Mostramos la pantalla de bienvenida usando el ScreenController para centralizar la navegacion.
