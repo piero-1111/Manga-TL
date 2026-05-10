@@ -7,6 +7,7 @@ import javafx.stage.Stage;
 import com.mangatl.controllers.ScreenController;
 import com.mangatl.services.AuthService;
 import com.mangatl.controllers.AuthController;
+import com.mangatl.services.FlaskClient; // Importamos FlaskClient para interactuar con el microservidor Flask
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,6 +28,8 @@ public class Main extends Application {
     // Se guarda como atributo de la clase para poder usarlo desde otros
     // metodos de la aplicacion en el futuro.
     private ScreenController screenController;
+    // Cliente para comunicarse con el microservidor Flask local.
+    private FlaskClient flaskClient;
 
     /**
      * Método de entrada de Java - lo primero que ejecuta la JVM
@@ -53,6 +56,17 @@ public class Main extends Application {
         //Registramos el inicio para poder rastrear problemas
         //en producción revisando los logs del usuario
         logger.info("Iniciando MangaTL...");
+
+        // Creamos una instancia de FlaskClient para la comunicación con el microservidor.
+        this.flaskClient = new FlaskClient();
+        // Verificamos la salud del microservidor Flask.
+        if (flaskClient.checkHealth()) {
+            // Si el microservidor está disponible, lo registramos.
+            logger.info("Microservidor Flask disponible");
+        } else {
+            // Si el microservidor no está disponible, registramos una advertencia.
+            logger.warn("Microservidor Flask no disponible - funciones de OCR desactivadas");
+        }
     }
     /**
      * Start() - construye y muestra la ventana principal.
