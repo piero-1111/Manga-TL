@@ -8,6 +8,7 @@ import com.mangatl.controllers.ScreenController;
 import com.mangatl.services.AuthService;
 import com.mangatl.controllers.AuthController;
 import com.mangatl.services.FlaskClient; // Importamos FlaskClient para interactuar con el microservidor Flask
+import com.mangatl.services.FlaskServerManager; // Importamos FlaskServerManager para gestionar el ciclo de vida del servidor Flask
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,7 +30,8 @@ public class Main extends Application {
     // metodos de la aplicacion en el futuro.
     private ScreenController screenController;
     // Cliente para comunicarse con el microservidor Flask local.
-    private FlaskClient flaskClient;
+    // Gestor del microservidor Flask, para iniciarlo y detenerlo como subproceso.
+    private FlaskServerManager flaskServerManager;
 
     /**
      * Método de entrada de Java - lo primero que ejecuta la JVM
@@ -57,16 +59,21 @@ public class Main extends Application {
         //en producción revisando los logs del usuario
         logger.info("Iniciando MangaTL...");
 
-        // Creamos una instancia de FlaskClient para la comunicación con el microservidor.
-        this.flaskClient = new FlaskClient();
-        // Verificamos la salud del microservidor Flask.
-        if (flaskClient.checkHealth()) {
-            // Si el microservidor está disponible, lo registramos.
-            logger.info("Microservidor Flask disponible");
+        // Definimos la ruta absoluta al script app.py del microservidor Flask.
+        // TODO: Asegúrate de que esta ruta sea correcta para tu entorno.
+        String flaskScriptPath = "C:\\Users\\piero\\Desktop\\Manga-TL\\flask\\app.py";
+        // Creamos una instancia de FlaskServerManager para gestionar el microservidor Flask.
+        this.flaskServerManager = new FlaskServerManager(flaskScriptPath);
+
+        // Intentamos iniciar el microservidor Flask.
+        if (flaskServerManager.start()) {
+            // Si el microservidor se inicia correctamente, lo registramos.
+            logger.info("Microservidor Flask iniciado correctamente");
         } else {
-            // Si el microservidor no está disponible, registramos una advertencia.
+            // Si el microservidor no se inicia, registramos una advertencia.
             logger.warn("Microservidor Flask no disponible - funciones de OCR desactivadas");
         }
+
     }
     /**
      * Start() - construye y muestra la ventana principal.
@@ -120,6 +127,10 @@ public class Main extends Application {
      */
     @Override
     public void stop() throws Exception {
+        // Si el FlaskServerManager existe, detenemos el microservidor Flask.
+        if (flaskServerManager != null) {
+            flaskServerManager.stop();
+        }
         //Registramos el cierre limpio de la app
         logger.info("Cerrando Manga-TL...");
     }
