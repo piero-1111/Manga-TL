@@ -1,19 +1,21 @@
 package com.mangatl.ui.screens;
 
 // Importamos VBox para crear un contenedor vertical de componentes.
-import javafx.scene.layout.VBox;
-// Importamos Label para mostrar el titulo, email y mensajes de error.
-import javafx.scene.control.Label;
-// Importamos TextField para recibir el codigo de verificacion.
-import javafx.scene.control.TextField;
-// Importamos Button para crear el boton de verificacion.
-import javafx.scene.control.Button;
-// Importamos Pos para centrar el contenido del VBox.
-import javafx.geometry.Pos;
-// Importamos Insets para agregar padding alrededor del contenido.
-import javafx.geometry.Insets;
-// Importamos AuthController para conectar los eventos de verificacion.
+
 import com.mangatl.controllers.AuthController;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.VBox;
+
+// Importamos Label para mostrar el titulo, email y mensajes de error.
+// Importamos TextField para recibir el codigo de verificacion.
+// Importamos Button para crear el boton de verificacion.
+// Importamos Pos para centrar el contenido del VBox.
+// Importamos Insets para agregar padding alrededor del contenido.
+// Importamos AuthController para conectar los eventos de verificacion.
 
 /**
  * VerificationScreen es la pantalla de verificacion de email del usuario.

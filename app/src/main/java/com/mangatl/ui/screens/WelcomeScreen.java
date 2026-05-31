@@ -1,11 +1,12 @@
 package com.mangatl.ui.screens;
 
+import com.mangatl.controllers.ScreenController;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
+
 // Importamos ScreenController para poder navegar desde esta pantalla hacia otras vistas.
-import com.mangatl.controllers.ScreenController;
 
 /**
  * WelcomeScreen representa la pantalla de bienvenida inicial de la aplicacion y centraliza

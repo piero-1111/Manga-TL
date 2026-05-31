@@ -1,5 +1,7 @@
 package com.mangatl.providers.ocr;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mangatl.models.Bubble;
 import com.mangatl.services.FlaskClient;
 import org.slf4j.Logger;
@@ -7,8 +9,6 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * MangaOcrProvider implementa OcrProvider usando el microservidor Flask.

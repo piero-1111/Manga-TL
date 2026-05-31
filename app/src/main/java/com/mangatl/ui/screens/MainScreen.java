@@ -1,17 +1,19 @@
 package com.mangatl.ui.screens;
 
 // Importamos Pos para poder centrar el contenido dentro del BorderPane.
-import javafx.geometry.Pos;
-// Importamos Label para mostrar un texto simple como contenido principal de la pantalla.
-import javafx.scene.control.Label;
-// Importamos Button para crear los botones de navegacion en la barra superior.
-import javafx.scene.control.Button;
-// Importamos BorderPane porque esta pantalla necesita una estructura con centro definido.
-import javafx.scene.layout.BorderPane;
-// Importamos HBox para crear la barra horizontal de navegacion en el top.
-import javafx.scene.layout.HBox;
-// Importamos ScreenController para poder navegar desde esta pantalla hacia otras vistas.
+
 import com.mangatl.controllers.ScreenController;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+
+// Importamos Label para mostrar un texto simple como contenido principal de la pantalla.
+// Importamos Button para crear los botones de navegacion en la barra superior.
+// Importamos BorderPane porque esta pantalla necesita una estructura con centro definido.
+// Importamos HBox para crear la barra horizontal de navegacion en el top.
+// Importamos ScreenController para poder navegar desde esta pantalla hacia otras vistas.
 
 /**
  * MainScreen representa la pantalla principal de la aplicacion y reserva el espacio central

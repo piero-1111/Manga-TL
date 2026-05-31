@@ -1,12 +1,15 @@
 package com.mangatl.services;
 
 // Importamos LocalDateTime para asignar fechas de reset de páginas en el usuario.
-import java.time.LocalDateTime;
-// Importamos la clase User que representa un usuario autenticado en el sistema.
+
 import com.mangatl.models.User;
-// Importamos SLF4J Logger para registrar eventos de autenticacion y operaciones.
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.time.LocalDateTime;
+
+// Importamos la clase User que representa un usuario autenticado en el sistema.
+// Importamos SLF4J Logger para registrar eventos de autenticacion y operaciones.
 
 /**
  * AuthService maneja la autenticacion de usuarios simulando comunicacion con FastAPI.
