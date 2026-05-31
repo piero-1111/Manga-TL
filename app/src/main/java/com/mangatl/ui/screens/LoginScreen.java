@@ -1,21 +1,23 @@
 package com.mangatl.ui.screens;
 
 // Importamos VBox para crear un contenedor vertical de componentes.
-import javafx.scene.layout.VBox;
-// Importamos Label para mostrar el titulo y mensajes de error.
-import javafx.scene.control.Label;
-// Importamos TextField para recibir el email del usuario.
-import javafx.scene.control.TextField;
-// Importamos PasswordField para recibir la contraseña de forma segura (oculta).
-import javafx.scene.control.PasswordField;
-// Importamos Button para crear el boton de login.
-import javafx.scene.control.Button;
-// Importamos Pos para centrar el contenido del VBox.
-import javafx.geometry.Pos;
-// Importamos Insets para agregar padding alrededor del contenido.
-import javafx.geometry.Insets;
-// Importamos AuthController para conectar los eventos de login.
+
 import com.mangatl.controllers.AuthController;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.VBox;
+
+// Importamos Label para mostrar el titulo y mensajes de error.
+// Importamos TextField para recibir el email del usuario.
+// Importamos PasswordField para recibir la contraseña de forma segura (oculta).
+// Importamos Button para crear el boton de login.
+// Importamos Pos para centrar el contenido del VBox.
+// Importamos Insets para agregar padding alrededor del contenido.
+// Importamos AuthController para conectar los eventos de login.
 
 /**
  * LoginScreen es la pantalla de autenticacion de usuarios existentes.

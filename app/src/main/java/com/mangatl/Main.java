@@ -1,14 +1,17 @@
 package com.mangatl;
 
+import com.mangatl.controllers.AuthController;
+import com.mangatl.controllers.ScreenController;
+import com.mangatl.controllers.TranslationController; // Importamos TranslationController para orquestar OCR+traducción
+import com.mangatl.providers.ocr.MangaOcrProvider; // Importamos MangaOcrProvider que usará FlaskClient
+import com.mangatl.providers.translation.OllamaProvider; // Importamos OllamaProvider (stub de traducción)
+import com.mangatl.services.AuthService;
+import com.mangatl.services.FlaskClient; // Importamos FlaskClient para interactuar con el microservidor Flask
+import com.mangatl.services.FlaskServerManager; // Importamos FlaskServerManager para gestionar el ciclo de vida del servidor Flask
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
-import com.mangatl.controllers.ScreenController;
-import com.mangatl.services.AuthService;
-import com.mangatl.controllers.AuthController;
-import com.mangatl.services.FlaskClient; // Importamos FlaskClient para interactuar con el microservidor Flask
-import com.mangatl.services.FlaskServerManager; // Importamos FlaskServerManager para gestionar el ciclo de vida del servidor Flask
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -88,9 +91,17 @@ public class Main extends Application {
         BorderPane root = new BorderPane();
         // Creamos el servicio de autenticacion que gestionara login/registro y tokens.
         AuthService authService = new AuthService();
-        // Instanciamos el ScreenController pasando la raiz para que gestione las vistas.
-        // Pasamos null como AuthController inicialmente; lo inyectaremos despues.
-        ScreenController controller = new ScreenController(root, null);
+        // Antes de crear el ScreenController, inicializamos las dependencias del pipeline de OCR y traducción.
+        // Creamos un cliente Flask para comunicarnos con el microservidor local.
+        FlaskClient flaskClient = new FlaskClient();
+        // Creamos el provider de OCR que usará FlaskClient para llamar a /ocr/japanese.
+        MangaOcrProvider mangaOcrProvider = new MangaOcrProvider(flaskClient);
+        // Creamos el provider de traducción (stub Ollama por ahora).
+        OllamaProvider ollamaProvider = new OllamaProvider();
+        // Creamos el TranslationController que orquestará OCR + traducción.
+        TranslationController translationController = new TranslationController(mangaOcrProvider, ollamaProvider, flaskClient);
+        // Instanciamos el ScreenController pasando la raiz y las dependencias necesarias (AuthController a null por ahora).
+        ScreenController controller = new ScreenController(root, null, translationController, flaskClient);
         // Creamos el AuthController pasando el AuthService y el ScreenController para
         // que pueda manejar flujos de autenticacion y navegar entre pantallas.
         AuthController authController = new AuthController(authService, controller);

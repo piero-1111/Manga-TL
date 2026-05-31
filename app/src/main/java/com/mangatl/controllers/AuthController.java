@@ -1,12 +1,14 @@
 package com.mangatl.controllers;
 
 // Importamos AuthService para manejar las operaciones de autenticacion.
-import com.mangatl.services.AuthService;
-// Importamos User para verificar si el login fue exitoso.
+
 import com.mangatl.models.User;
-// Importamos SLF4J Logger para registrar eventos de autenticacion y operaciones.
+import com.mangatl.services.AuthService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+// Importamos User para verificar si el login fue exitoso.
+// Importamos SLF4J Logger para registrar eventos de autenticacion y operaciones.
 
 /**
  * AuthController conecta la UI con AuthService y ScreenController.

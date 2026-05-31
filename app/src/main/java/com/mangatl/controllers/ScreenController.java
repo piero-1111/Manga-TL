@@ -1,21 +1,17 @@
 package com.mangatl.controllers;
 
 // Importamos BorderPane porque el controlador recibira y manipulera la raiz de la UI.
+
+import com.mangatl.services.FlaskClient; // Importamos FlaskClient para pasar al EditorScreen
+import com.mangatl.ui.screens.*;
 import javafx.scene.layout.BorderPane;
-// Importamos las pantallas para poder instanciarlas cuando se necesite mostrar cada vista.
-import com.mangatl.ui.screens.WelcomeScreen;
-import com.mangatl.ui.screens.MainScreen;
-import com.mangatl.ui.screens.EditorScreen;
-import com.mangatl.ui.screens.SettingsScreen;
-// Importamos pantallas de autenticacion para flujos de registro/login/verificacion.
-import com.mangatl.ui.screens.RegisterScreen;
-import com.mangatl.ui.screens.VerificationScreen;
-import com.mangatl.ui.screens.LoginScreen;
-// Importamos AuthController para manejar llamadas desde pantallas de autenticacion.
-import com.mangatl.controllers.AuthController;
-// Importamos SLF4J Logger para registrar cambios de pantalla y eventos importantes.
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+// Importamos las pantallas para poder instanciarlas cuando se necesite mostrar cada vista.
+// Importamos pantallas de autenticacion para flujos de registro/login/verificacion.
+// Importamos AuthController para manejar llamadas desde pantallas de autenticacion.
+// Importamos SLF4J Logger para registrar cambios de pantalla y eventos importantes.
 
 /**
  * ScreenController gestiona la navegacion entre pantallas dentro de la aplicacion.
@@ -31,17 +27,25 @@ public class ScreenController {
     // No es final para permitir inyeccion posterior mediante el setter cuando el AuthController
     // se cree despues del ScreenController (inyeccion por setter).
     private AuthController authController;
+    // Referencia al controlador de traduccion para pasarla cuando se muestre el EditorScreen.
+    private final TranslationController translationController;
+    // Referencia al cliente Flask para pasarla al EditorScreen y usar servicios locales.
+    private final FlaskClient flaskClient;
 
     /**
      * Construye el controlador de pantallas y guarda la referencia al BorderPane principal.
      * @param rootPane el BorderPane que actua como contenedor principal de la UI
      * @param authController el controlador de autenticacion (puede ser null inicialmente)
      */
-    public ScreenController(BorderPane rootPane, AuthController authController) {
+    public ScreenController(BorderPane rootPane, AuthController authController, TranslationController translationController, FlaskClient flaskClient) {
         // Asignamos la referencia del BorderPane recibido al atributo interno.
         this.rootPane = rootPane;
         // Asignamos la referencia del AuthController recibido (puede ser null inicialmente).
         this.authController = authController;
+        // Guardamos el TranslationController recibido para poder crear el EditorScreen con sus dependencias.
+        this.translationController = translationController;
+        // Guardamos el FlaskClient recibido para pasarlo al EditorScreen cuando sea necesario.
+        this.flaskClient = flaskClient;
         // Registramos la creacion del controlador para facilitar rastreo en logs.
         logger.info("ScreenController inicializado con BorderPane principal y AuthController");
     }
@@ -134,7 +138,8 @@ public class ScreenController {
      */
     public void showEditorScreen() {
         // Instanciamos la vista de edicion para permitir futuras acciones de traduccion.
-        EditorScreen editor = new EditorScreen();
+        // Creamos el EditorScreen pasando este ScreenController, el TranslationController y el FlaskClient.
+        EditorScreen editor = new EditorScreen(this, this.translationController, this.flaskClient);
         // Colocamos la vista de edicion en el centro del BorderPane.
         this.rootPane.setCenter(editor);
         // Registramos el cambio para poder rastrear el flujo de usuario.
