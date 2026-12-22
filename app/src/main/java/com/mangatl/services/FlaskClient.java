@@ -1,5 +1,11 @@
 package com.mangatl.services;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.mangatl.config.AppConfig;
+import com.mangatl.models.Bubble;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -8,143 +14,267 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
 
 /**
- * FlaskClient se encarga de la comunicación con el microservidor Flask local.
- * Utiliza el cliente HTTP nativo de Java 11+ para enviar solicitudes y recibir respuestas.
- * Esta clase abstrae los detalles de la comunicación HTTP con el backend de OCR e inpainting.
+ * FlaskClient se encarga de la comunicacion con el microservidor Flask local.
+ * Construye los cuerpos JSON con Jackson, aplica timeouts y registra cada fallo.
+ * Abstrae los endpoints de OCR, inpainting y salud del microservidor.
  */
 public class FlaskClient {
 
-    // Logger para registrar eventos y errores de la clase FlaskClient.
+    // Logger para registrar eventos y errores de la clase FlaskClient
     private static final Logger logger = LoggerFactory.getLogger(FlaskClient.class);
-    // URL base del microservidor Flask.
-    private static final String FLASK_BASE_URL = "http://127.0.0.1:5000";
-    // Cliente HTTP nativo de Java 11+ para realizar las solicitudes.
+    // URL base del microservidor Flask (configurable para pruebas)
+    private final String baseUrl;
+    // Cliente HTTP nativo de Java 11+ para realizar las solicitudes
     private final HttpClient httpClient;
+    // Timeout aplicado a cada peticion individual
+    private final Duration requestTimeout;
+    // Mapper JSON reutilizable
+    private final ObjectMapper mapper = new ObjectMapper();
+    // Ultimo error detallado de una peticion (util para mensajes en la UI)
+    private volatile String lastError = null;
 
     /**
-     * Constructor de FlaskClient.
-     * Inicializa el cliente HTTP con un timeout de conexión.
+     * Constructor por defecto: usa la configuracion global de la aplicacion.
      */
     public FlaskClient() {
-        // Creamos un HttpClient nativo de Java 11+ para evitar dependencias externas.
-        // Configuramos un timeout de 10 segundos para las conexiones.
+        // Delegamos en el constructor que lee AppConfig
+        this(AppConfig.get());
+    }
+
+    /**
+     * Construye un cliente usando la configuracion de la aplicacion.
+     * @param config configuracion con host, puerto y timeouts
+     */
+    public FlaskClient(AppConfig config) {
+        // Leemos la configuracion del microservidor
+        this(config.getFlaskBaseUrl(), Duration.ofSeconds(10), Duration.ofSeconds(config.getHttpTimeoutSeconds()));
+    }
+
+    /**
+     * Construye un cliente con parametros explicitos (util para pruebas).
+     * @param baseUrl URL base del microservidor sin barra final
+     * @param connectTimeout timeout de conexion
+     * @param requestTimeout timeout por peticion
+     */
+    public FlaskClient(String baseUrl, Duration connectTimeout, Duration requestTimeout) {
+        // Guardamos la URL normalizada y los timeouts
+        this.baseUrl = AppConfig.stripTrailingSlash(baseUrl);
+        this.requestTimeout = requestTimeout;
+        // Creamos el HttpClient nativo de Java con timeout de conexion
         this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
+                .connectTimeout(connectTimeout)
                 .build();
     }
 
     /**
-     * Verifica la salud del microservidor Flask.
-     * Realiza una solicitud GET al endpoint /health.
-     * @return true si el servidor responde con un estado 200 OK, false en caso contrario o si ocurre un error.
+     * Devuelve la URL base configurada del microservidor.
+     * @return URL base sin barra final
+     */
+    public String getBaseUrl() {
+        // Util para logs y diagnostico
+        return baseUrl;
+    }
+
+    /**
+     * Devuelve la descripcion del ultimo error registrado por una peticion.
+     * @return mensaje de error o null si la ultima peticion fue exitosa
+     */
+    public String getLastError() {
+        // Se usa para incluir el motivo real del fallo de Flask en las excepciones
+        return lastError;
+    }
+
+    /**
+     * Verifica la salud del microservidor Flask mediante GET /health.
+     * @return true si el servidor responde 200 OK, false en caso contrario
      */
     public boolean checkHealth() {
-        // Registramos la intención de verificar la salud del servidor Flask.
-        logger.info("Verificando la salud del microservidor Flask en {}", FLASK_BASE_URL + "/health");
+        // Registramos la intencion de verificar la salud del servidor
+        logger.debug("Verificando la salud del microservidor Flask en {}/health", baseUrl);
         try {
-            // Construimos la solicitud GET al endpoint /health.
+            // Construimos la solicitud GET con timeout corto
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(FLASK_BASE_URL + "/health"))
+                    .uri(URI.create(baseUrl + "/health"))
+                    .timeout(Duration.ofSeconds(5))
                     .GET()
                     .build();
-
-            // Enviamos la solicitud y obtenemos la respuesta.
+            // Enviamos la solicitud y obtenemos la respuesta
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
-            // Verificamos si el código de estado de la respuesta es 200 (OK).
             if (response.statusCode() == 200) {
-                // Registramos que la verificación de salud fue exitosa.
-                logger.info("Microservidor Flask en línea. Estado: {}", response.statusCode());
+                // Registramos que la verificacion fue exitosa
+                logger.debug("Microservidor Flask en linea. Estado: {}", response.statusCode());
                 return true;
-            } else {
-                // Registramos que la verificación de salud falló con un código de estado inesperado.
-                logger.warn("Microservidor Flask no responde correctamente. Estado: {}", response.statusCode());
-                return false;
             }
+            // Registramos el codigo inesperado
+            logger.warn("Microservidor Flask no responde correctamente. Estado: {}", response.statusCode());
+            return false;
+        } catch (InterruptedException e) {
+            // Restauramos el flag de interrupcion y devolvemos false
+            Thread.currentThread().interrupt();
+            logger.error("Verificacion de salud interrumpida: {}", e.getMessage());
+            return false;
         } catch (Exception e) {
-            // Capturamos cualquier excepción que ocurra durante la comunicación y la registramos.
-            logger.error("Error al verificar la salud del microservidor Flask: {}", e.getMessage(), e);
+            // Cualquier fallo de conexion implica que el servidor no esta disponible
+            logger.debug("Microservidor Flask no disponible: {}", e.getMessage());
             return false;
         }
     }
 
     /**
-     * Realiza el reconocimiento óptico de caracteres (OCR) para texto japonés.
-     * Envía una imagen en formato Base64 al endpoint /ocr/japanese.
-     * @param imageBase64 la imagen codificada en Base64.
-     * @return el String de la respuesta JSON cruda del servidor, o null si ocurre un error.
+     * Realiza OCR japones enviando la imagen base64 a /ocr/japanese.
+     * @param imageBase64 imagen codificada en Base64
+     * @return respuesta JSON cruda del servidor o null si ocurre un error
      */
     public String performJapaneseOcr(String imageBase64) {
-        // Registramos la intención de realizar OCR japonés.
-        logger.info("Realizando OCR japonés en el microservidor Flask.");
-        // Construimos el cuerpo de la solicitud JSON con la imagen Base64, escapando las comillas.
-        String requestBody = String.format("{\"image\": \"%s\"}", imageBase64);
-        return sendPostRequest(FLASK_BASE_URL + "/ocr/japanese", requestBody);
+        // Registramos la intencion de realizar OCR japones
+        logger.info("Realizando OCR japones en el microservidor Flask");
+        // Construimos el cuerpo JSON {"image": "..."}
+        ObjectNode body = mapper.createObjectNode();
+        body.put("image", imageBase64);
+        return sendPostJson("/ocr/japanese", body);
     }
 
     /**
-     * Realiza el reconocimiento óptico de caracteres (OCR) para texto coreano.
-     * Envía una imagen en formato Base64 al endpoint /ocr/korean.
-     * @param imageBase64 la imagen codificada en Base64.
-     * @return el String de la respuesta JSON cruda del servidor, o null si ocurre un error.
+     * Realiza OCR coreano enviando la imagen base64 a /ocr/korean.
+     * @param imageBase64 imagen codificada en Base64
+     * @return respuesta JSON cruda del servidor o null si ocurre un error
      */
     public String performKoreanOcr(String imageBase64) {
-        // Registramos la intención de realizar OCR coreano.
-        logger.info("Realizando OCR coreano en el microservidor Flask.");
-        // Construimos el cuerpo de la solicitud JSON con la imagen Base64, escapando las comillas.
-        String requestBody = String.format("{\"image\": \"%s\"}", imageBase64);
-        return sendPostRequest(FLASK_BASE_URL + "/ocr/korean", requestBody);
+        // Registramos la intencion de realizar OCR coreano
+        logger.info("Realizando OCR coreano en el microservidor Flask");
+        // Construimos el cuerpo JSON {"image": "..."}
+        ObjectNode body = mapper.createObjectNode();
+        body.put("image", imageBase64);
+        return sendPostJson("/ocr/korean", body);
     }
 
     /**
-     * Realiza el proceso de inpainting (borrado de texto) en una imagen.
-     * Envía la imagen en Base64 y los datos de los globos de texto en JSON al endpoint /inpaint.
-     * @param imageBase64 la imagen codificada en Base64.
-     * @param bubblesJson el String JSON que contiene los datos de los globos de texto.
-     * @return el String de la respuesta JSON cruda del servidor, o null si ocurre un error.
+     * Realiza el inpainting enviando la imagen y los globos como objetos.
+     * @param imageBase64 imagen codificada en Base64
+     * @param bubbles lista de globos con las regiones a borrar
+     * @return respuesta JSON cruda del servidor o null si ocurre un error
+     */
+    public String performInpaint(String imageBase64, List<Bubble> bubbles) {
+        // Registramos la intencion de realizar inpainting
+        logger.info("Realizando inpainting en el microservidor Flask");
+        // Construimos el cuerpo JSON con la imagen y el arreglo de globos
+        ObjectNode body = mapper.createObjectNode();
+        body.put("image", imageBase64);
+        ArrayNode array = body.putArray("bubbles");
+        if (bubbles != null) {
+            for (Bubble bubble : bubbles) {
+                // Cada globo solo necesita id y coordenadas para el inpainting
+                ObjectNode node = array.addObject();
+                node.put("id", bubble.getId() != null ? bubble.getId() : "");
+                node.put("x", bubble.getX());
+                node.put("y", bubble.getY());
+                node.put("width", bubble.getWidth());
+                node.put("height", bubble.getHeight());
+            }
+        }
+        return sendPostJson("/inpaint", body);
+    }
+
+    /**
+     * Variante de compatibilidad que recibe los globos como JSON ya serializado.
+     * @param imageBase64 imagen codificada en Base64
+     * @param bubblesJson arreglo JSON con los globos
+     * @return respuesta JSON cruda del servidor o null si ocurre un error
      */
     public String performInpaint(String imageBase64, String bubblesJson) {
-        // Registramos la intención de realizar inpainting.
-        logger.info("Realizando inpainting en el microservidor Flask.");
-        // Construimos el cuerpo de la solicitud JSON con la imagen Base64 y los datos de los globos, escapando las comillas.
-        String requestBody = String.format("{\"image\": \"%s\", \"bubbles\": %s}", imageBase64, bubblesJson);
-        return sendPostRequest(FLASK_BASE_URL + "/inpaint", requestBody);
+        // Registramos la intencion de realizar inpainting
+        logger.info("Realizando inpainting en el microservidor Flask");
+        try {
+            // Parseamos el arreglo de globos para incrustarlo como JSON real
+            JsonNode bubblesNode = mapper.readTree(bubblesJson);
+            if (bubblesNode == null || !bubblesNode.isArray()) {
+                lastError = "bubblesJson no es un arreglo JSON valido";
+                logger.error(lastError);
+                return null;
+            }
+            ObjectNode body = mapper.createObjectNode();
+            body.put("image", imageBase64);
+            body.set("bubbles", bubblesNode);
+            return sendPostJson("/inpaint", body);
+        } catch (Exception e) {
+            // Un JSON invalido se registra y se reporta como fallo
+            lastError = "no se pudo parsear bubblesJson: " + e.getMessage();
+            logger.error("No se pudo parsear bubblesJson: {}", e.getMessage(), e);
+            return null;
+        }
     }
 
     /**
-     * Método auxiliar para enviar solicitudes POST con cuerpo JSON.
-     * @param url la URL a la que se enviará la solicitud.
-     * @param requestBody el cuerpo de la solicitud en formato JSON.
-     * @return el String de la respuesta JSON cruda del servidor, o null si ocurre un error.
+     * Envia una peticion POST con cuerpo JSON a un endpoint del microservidor.
+     * @param path ruta del endpoint (por ejemplo "/inpaint")
+     * @param body cuerpo JSON construido con Jackson
+     * @return cuerpo de la respuesta si el estado es 200, null en caso contrario
      */
-    private String sendPostRequest(String url, String requestBody) {
+    private String sendPostJson(String path, ObjectNode body) {
+        // Construimos la URL completa y limpiamos el error anterior
+        String url = baseUrl + path;
+        lastError = null;
         try {
-            // Construimos la solicitud POST con el cuerpo JSON y el tipo de contenido.
+            // Serializamos el cuerpo JSON a texto
+            String requestBody = mapper.writeValueAsString(body);
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(url))
+                    .timeout(requestTimeout)
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                     .build();
-
-            // Enviamos la solicitud y obtenemos la respuesta.
+            // Enviamos la solicitud y obtenemos la respuesta
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
-            // Verificamos si la solicitud fue exitosa (código de estado 200).
             if (response.statusCode() == 200) {
-                // Registramos que la solicitud POST fue exitosa.
-                logger.info("Solicitud POST a {} exitosa. Estado: {}", url, response.statusCode());
+                // Registramos que la solicitud POST fue exitosa
+                logger.debug("Solicitud POST a {} exitosa. Estado: {}", url, response.statusCode());
                 return response.body();
-            } else {
-                // Registramos que la solicitud POST falló con un código de estado inesperado.
-                logger.warn("Solicitud POST a {} falló. Estado: {}, Cuerpo: {}", url, response.statusCode(), response.body());
-                return null;
             }
+            // Extraemos el mensaje JSON de error si Flask lo envio
+            String detail = extractErrorMessage(response.body());
+            lastError = "HTTP " + response.statusCode() + (detail.isEmpty() ? "" : ": " + detail);
+            // Registramos que la solicitud POST fallo con un codigo inesperado
+            logger.warn("Solicitud POST a {} fallo. Estado: {}, Cuerpo: {}", url, response.statusCode(), response.body());
+            return null;
+        } catch (InterruptedException e) {
+            // Restauramos el flag de interrupcion
+            Thread.currentThread().interrupt();
+            lastError = "solicitud interrumpida: " + e.getMessage();
+            logger.error("Solicitud POST a {} interrumpida: {}", url, e.getMessage());
+            return null;
         } catch (Exception e) {
-            // Capturamos cualquier excepción que ocurra durante la comunicación y la registramos.
+            // Cualquier otro fallo se registra y se devuelve null
+            lastError = "no se pudo conectar con Flask en " + baseUrl + ": " + e.getMessage();
             logger.error("Error al enviar solicitud POST a {}: {}", url, e.getMessage(), e);
             return null;
         }
+    }
+
+    /**
+     * Extrae el campo "error" de una respuesta JSON de Flask.
+     * @param body cuerpo de respuesta (puede ser null o no JSON)
+     * @return mensaje de error o cadena vacia si no se pudo extraer
+     */
+    private String extractErrorMessage(String body) {
+        // Protegemos contra respuestas vacias
+        if (body == null || body.trim().isEmpty()) {
+            return "";
+        }
+        try {
+            // Flask devuelve {"error": "mensaje"}
+            JsonNode node = mapper.readTree(body).get("error");
+            if (node != null && !node.isNull()) {
+                return node.asText("");
+            }
+        } catch (Exception e) {
+            // Si no es JSON usamos el cuerpo truncado como detalle
+            logger.debug("La respuesta de error de Flask no es JSON: {}", e.getMessage());
+        }
+        // Limitamos el texto para no mostrar respuestas gigantes en la UI
+        String trimmed = body.trim();
+        return trimmed.length() > 200 ? trimmed.substring(0, 200) + "..." : trimmed;
     }
 }

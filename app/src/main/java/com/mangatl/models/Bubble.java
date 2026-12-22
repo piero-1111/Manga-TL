@@ -23,6 +23,8 @@ public class Bubble {
     private String translatedText;
     // Marca si el usuario editó manualmente la traducción.
     private boolean editedByUser;
+    // Marca si el globo fue creado manualmente por el usuario (seleccion de zona).
+    private boolean manual;
 
     /**
      * Constructor vacío para frameworks y serialización.
@@ -37,6 +39,7 @@ public class Bubble {
         this.originalText = null;
         this.translatedText = null;
         this.editedByUser = false;
+        this.manual = false;
     }
 
     /**
@@ -60,6 +63,26 @@ public class Bubble {
         this.originalText = originalText;
         this.translatedText = translatedText;
         this.editedByUser = editedByUser;
+        this.manual = false;
+    }
+
+    /**
+     * Constructor completo que permite indicar si el globo es manual.
+     * @param id identificador único del globo
+     * @param x coordenada X del globo
+     * @param y coordenada Y del globo
+     * @param width ancho del globo
+     * @param height alto del globo
+     * @param originalText texto original detectado por OCR
+     * @param translatedText texto traducido (puede ser null)
+     * @param editedByUser true si el usuario editó la traducción manualmente
+     * @param manual true si el globo fue creado por seleccion manual del usuario
+     */
+    public Bubble(String id, int x, int y, int width, int height, String originalText,
+                  String translatedText, boolean editedByUser, boolean manual) {
+        // Reutilizamos el constructor principal y anotamos si es manual
+        this(id, x, y, width, height, originalText, translatedText, editedByUser);
+        this.manual = manual;
     }
 
     /**
@@ -207,6 +230,34 @@ public class Bubble {
     }
 
     /**
+     * Indica si el globo fue creado manualmente por el usuario.
+     * @return true si proviene de una seleccion manual de zona
+     */
+    public boolean isManual() {
+        // Retornamos la marca de creacion manual del globo.
+        return manual;
+    }
+
+    /**
+     * Establece si el globo fue creado manualmente por el usuario.
+     * @param manual true si proviene de una seleccion manual
+     */
+    public void setManual(boolean manual) {
+        // Guardamos la marca para persistirla y mostrarla en la interfaz.
+        this.manual = manual;
+    }
+
+    /**
+     * Crea una copia independiente del globo con los mismos datos.
+     * Se usa para guardar snapshots de proyecto sin bloquear la UI.
+     * @return nuevo Bubble con los mismos valores
+     */
+    public Bubble copy() {
+        // Copiamos todos los campos, incluida la marca manual.
+        return new Bubble(id, x, y, width, height, originalText, translatedText, editedByUser, manual);
+    }
+
+    /**
      * Representación en String del objeto Bubble para facilitar el debug.
      * @return String con los valores principales del modelo
      */
@@ -222,6 +273,7 @@ public class Bubble {
                 ", originalText='" + originalText + '\'' +
                 ", translatedText='" + translatedText + '\'' +
                 ", editedByUser=" + editedByUser +
+                ", manual=" + manual +
                 '}';
     }
 }

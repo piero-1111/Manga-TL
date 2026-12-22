@@ -1,91 +1,105 @@
 # Flask Component — OCR and Inpainting Microserver
 
-Local Python Flask microserver. Runs inside embedded Python isolated
-from the user's system Python. Only accepts requests from localhost.
+Local Python Flask microserver. Runs inside the project's embedded Python
+isolated from the user's system Python. Only accepts requests from localhost.
 Started and managed by the Java app — not a public server.
 
 ## Endpoints
 
-### POST /ocr
-Receives an image path and returns detected bubbles with text and coordinates.
-
-Request:
-```json
-{ "image_path": "/absolute/path/to/image.jpg", "language": "ja" }
-```
-
-Response:
-```json
-{
-  "bubbles": [
-    { "id": "1", "x": 10.0, "y": 20.0, "width": 100.0, "height": 50.0, "original_text": "日本語" }
-  ]
-}
-```
-
-Supported languages: `"ja"` (manga-ocr), `"ko"` (PaddleOCR PP-OCRv5).
-
-### POST /inpainting
-Receives an image path and bubble coordinates, erases the original text
-using OpenCV, and returns the path to the cleaned image.
-
-Request:
-```json
-{
-  "image_path": "/absolute/path/to/image.jpg",
-  "bubbles": [
-    { "id": "1", "x": 10.0, "y": 20.0, "width": 100.0, "height": 50.0 }
-  ]
-}
-```
-
-Response:
-```json
-{ "cleaned_image_path": "/absolute/path/to/image_cleaned.jpg" }
-```
+Offline JSON contract with base64 images (implemented in `flask/app.py` and
+`app/src/main/java/com/mangatl/services/FlaskClient.java`).
 
 ### GET /health
-Returns 200 if the server is running. Used by the Java app to verify
-the microserver is ready before sending OCR or inpainting requests.
+Returns `200` with the server status and available engines:
+```json
+{ "status": "ok", "engines": { "japanese": true, "korean": false, "inpainting": true } }
+```
+
+### POST /ocr/japanese and POST /ocr/korean
+Receives a base64 image and returns detected bubbles with text and coordinates.
+
+Request:
+```json
+{ "image": "<base64>" }
+```
+
+Response:
+```json
+{
+  "bubbles": [
+    { "id": "1", "text": "日本語", "x": 10, "y": 20, "width": 100, "height": 50 }
+  ]
+}
+```
+
+Engines: `"ja"` (manga-ocr), `"ko"` (PaddleOCR PP-OCRv5). If the engine is not
+installed, the endpoint returns `503` with a JSON error.
+
+### POST /inpaint
+Receives a base64 image and bubble coordinates, erases the original text and
+returns the cleaned image encoded as base64 PNG.
+
+Request:
+```json
+{
+  "image": "<base64>",
+  "bubbles": [
+    { "id": "1", "x": 10, "y": 20, "width": 100, "height": 50 }
+  ]
+}
+```
+
+Response:
+```json
+{ "image": "<base64 PNG>" }
+```
+
+Inpainting backend order: OpenCV (`cv2.inpaint` TELEA) → Pillow → pure-Python
+PNG codec (`flask/_png.py`). The fallback fills the bubble rectangles with white.
+
+## Error responses
+All errors return JSON `{"error": "<mensaje>"}` with a proper HTTP status:
+`400` invalid input/base64, `403` non-localhost caller, `404` unknown route,
+`405` method not allowed, `413` payload too large (50 MB max), `503` model not
+available, `500` unexpected internal error.
 
 ## Key Rules
-- **Only accept requests from localhost.** Validate the origin on every request.
-- **Never install packages to the user's system Python.** All dependencies
-  run inside embedded Python in the app folder.
+- **Only accept requests from localhost.** Validated in `before_request`
+  (`127.0.0.1`, `::1`, `::ffff:127.0.0.1`).
+- **Never install packages to the user's system Python.** Dependencies live in
+  `flask/venv/` (tracked in git for this branch).
 - **Return clear HTTP error codes.** Never return 200 with an error inside.
-  Use 400 for invalid input, 503 when a model is not loaded.
-- OCR for Japanese: manga-ocr (~500MB, downloaded on demand).
-- OCR for Korean: PaddleOCR PP-OCRv5 (~50MB, downloaded on demand).
-- Inpainting: OpenCV (included with the embedded Python environment).
 
 ## Building and Testing
 ```bash
-# Install dependencies inside embedded Python
-pip install -r requirements.txt
+# Install optional OCR/inpainting dependencies inside the embedded Python
+venv\Scripts\python.exe -m pip install -r requirements-ocr.txt
 
-# Run in development
-python app.py
+# Run in development (port configurable with MANGATL_FLASK_PORT)
+venv\Scripts\python.exe app.py
 
-# Run tests
-pytest tests/
+# Run the unittest suite
+venv\Scripts\python.exe -m unittest discover -s tests -v
 
 # Verify the server is responding
-curl http://localhost:5000/health
+curl http://127.0.0.1:5000/health
 ```
 
+Heavy optional dependencies (`manga-ocr`, `paddleocr`, `opencv-python-headless`,
+`pillow`, `numpy`) are listed but commented out in `requirements.txt`; install them
+with `requirements-ocr.txt` (one command). The base server only needs Flask.
+
 ## Troubleshooting Common Errors
-- **manga-ocr import error:** the model has not been downloaded yet.
-  Run `MangaOcrInstaller` from the Java app to trigger the download.
-- **PaddleOCR import error:** same as above — run `PaddleOcrInstaller`.
-- **Port 5000 already in use:** another process is using the port.
-  The Java app should check for this before starting Flask and show
-  a clear error message to the user.
-- **Permission denied on image path:** the path received from Java is
-  not accessible. Verify the Java app sends absolute paths only.
+- **manga-ocr / PaddleOCR not installed:** `/health` reports `false` for that
+  engine and the OCR endpoint returns `503`. Install the optional dependency in
+  `flask/venv` (models download on first use).
+- **Port already in use:** `FlaskServerManager` checks `/health` first and reuses
+  an already-running server; otherwise it starts one on `flask.port`.
+- **403 from non-localhost:** the server only accepts loopback callers by design.
 
 ## Review Checklist
-- Every endpoint validates that the request comes from localhost.
-- Error responses use appropriate HTTP status codes (never 200 with errors).
+- Every request validates that it comes from localhost.
+- Error responses use appropriate HTTP status codes and JSON bodies.
 - No imports from the user's system Python.
 - `/health` endpoint returns 200 when the server is ready.
 - Docstrings present on every function.

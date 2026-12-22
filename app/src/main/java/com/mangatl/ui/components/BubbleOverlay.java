@@ -1,157 +1,218 @@
 package com.mangatl.ui.components;
 
-import com.mangatl.models.Bubble;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.*;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.StackPane;
+import javafx.geometry.Insets;
 import javafx.scene.paint.Color;
+import com.mangatl.models.Bubble;
 
 import java.util.function.Consumer;
 
 /**
- * BubbleOverlay representa visualmente un globo de diálogo sobre la imagen.
- * Es un componente UI (StackPane) cuyo tamaño y posición se basan en los valores
- * del modelo Bubble. Permite editar la traducción in-place y notificar cambios
+ * BubbleOverlay representa visualmente un globo de dialogo sobre la imagen.
+ * Es un componente UI (StackPane) cuyo tamano y posicion se basan en los valores
+ * del modelo Bubble. Permite editar la traduccion in-place y notificar cambios
  * mediante un callback Consumer<Bubble>.
  */
 public class BubbleOverlay extends StackPane {
 
-    // Modelo de datos asociado al overlay (coordenadas, textos y flags).
+    // Modelo de datos asociado al overlay (coordenadas, textos y flags)
     private final Bubble bubble;
-    // Callback que se llama cuando el usuario edita el texto traducido del globo.
+    // Callback que se llama cuando el usuario edita el texto traducido del globo
     private final Consumer<Bubble> onEdit;
-    // Label que muestra el texto (translatedText o originalText si traducido es null).
+    // Label que muestra el texto (translatedText o originalText si traducido es null)
     private final Label textLabel;
+    // Indica si el overlay esta en modo edicion para evitar finalizar dos veces
+    private boolean editing;
+    // true cuando la imagen de fondo ya muestra el render final y solo se necesita un area clicable
+    private final boolean hitAreaOnly;
 
     /**
      * Constructor de BubbleOverlay.
-     * Crea la representación visual del globo según sus coordenadas y texto.
+     * Crea la representacion visual del globo segun sus coordenadas y texto.
      * @param bubble el modelo Bubble con coordenadas y textos
      * @param onEdit callback invocado cuando el usuario edita el texto del globo
      */
     public BubbleOverlay(Bubble bubble, Consumer<Bubble> onEdit) {
-        // Guardamos los atributos recibidos para uso posterior.
+        // Por defecto el overlay dibuja su propio texto sobre la imagen
+        this(bubble, onEdit, false);
+    }
+
+    /**
+     * Constructor de BubbleOverlay con modo de area clicable.
+     * En modo hitAreaOnly no se pinta ninguna caja: la imagen de fondo ya es el
+     * render final y el overlay solo captura el doble clic para editar.
+     * @param bubble el modelo Bubble con coordenadas y textos
+     * @param onEdit callback invocado cuando el usuario edita el texto del globo
+     * @param hitAreaOnly true para mostrar solo un area transparente clicable
+     */
+    public BubbleOverlay(Bubble bubble, Consumer<Bubble> onEdit, boolean hitAreaOnly) {
+        // Guardamos los atributos recibidos para uso posterior
         this.bubble = bubble;
         this.onEdit = onEdit;
+        this.editing = false;
+        this.hitAreaOnly = hitAreaOnly;
 
-        // Establecemos el tamaño del StackPane igual al del globo (width x height).
-        // Usamos setPrefSize para que el layout conozca las dimensiones deseadas.
-        this.setPrefSize(bubble.getWidth(), bubble.getHeight());
-        this.setMaxSize(bubble.getWidth(), bubble.getHeight());
+        // Posicionamos el overlay en las coordenadas x,y del Bubble dentro del Pane padre
+        this.setLayoutX(Math.max(0, bubble.getX()));
+        this.setLayoutY(Math.max(0, bubble.getY()));
+        // Fijamos el tamano preferido al del globo
+        this.setPrefSize(Math.max(8, bubble.getWidth()), Math.max(8, bubble.getHeight()));
+        this.setMinSize(Math.max(8, bubble.getWidth()), Math.max(8, bubble.getHeight()));
+        this.setMaxSize(Math.max(8, bubble.getWidth()), Math.max(8, bubble.getHeight()));
 
-        // Posicionamos el overlay en las coordenadas x,y del Bubble dentro del contenedor padre.
-        // Estas llamadas deben ejecutarse después de añadir el overlay al contenedor padre.
-        this.setLayoutX(bubble.getX());
-        this.setLayoutY(bubble.getY());
+        // Fondo blanco, borde de acento y efecto hover definidos en el tema global;
+        // en modo hitAreaOnly la caja es transparente para mostrar el render real
+        this.getStyleClass().add(hitAreaOnly ? "bubble-hit-area" : "bubble-overlay");
+        // Pista visual para indicar que el globo se puede editar con doble clic
+        Tooltip.install(this, new Tooltip("Double-click to edit the translation"));
 
-        // Fondo semi-transparente blanco con borde negro fino.
-        BackgroundFill fill = new BackgroundFill(Color.rgb(255,255,255,0.8), new CornerRadii(4), Insets.EMPTY);
-        this.setBackground(new Background(fill));
-        this.setBorder(new Border(new BorderStroke(Color.BLACK, BorderStrokeStyle.SOLID, new CornerRadii(4), new BorderWidths(1))));
-
-        // Label centrado que muestra el texto traducido o el original en gris si no existe traducción.
+        // Label centrado que muestra el texto traducido o el original en gris si no existe traduccion
         textLabel = new Label();
         textLabel.setWrapText(true);
         textLabel.setAlignment(Pos.CENTER);
-        textLabel.setMaxWidth(bubble.getWidth() - 8); // margen interior
+        textLabel.setMaxWidth(Math.max(8, bubble.getWidth() - 8));
         textLabel.setPadding(new Insets(4));
+        if (hitAreaOnly) {
+            // El texto ya esta pintado en la imagen renderizada
+            textLabel.setOpacity(0);
+        }
 
-        // Inicializamos el texto según el estado del Bubble.
+        // Inicializamos el texto segun el estado del Bubble
         updateLabelText();
 
-        // Añadimos el Label al StackPane y centramos su contenido.
+        // Anadimos el Label al StackPane y centramos su contenido
         this.getChildren().add(textLabel);
         StackPane.setAlignment(textLabel, Pos.CENTER);
 
-        // Habilitamos la edición al hacer doble clic sobre el overlay (Label).
+        // Habilitamos la edicion al hacer doble clic sobre el overlay
         this.setOnMouseClicked(event -> {
-            // Doble clic detectado por clickCount == 2.
+            // Doble clic detectado por clickCount == 2
             if (event.getClickCount() == 2) {
-                // Iniciamos la edición transformando el Label en un TextField.
                 startEditing();
             }
         });
     }
 
     /**
-     * Actualiza el contenido del Label según el translatedText u originalText.
-     * Si translatedText es null se muestra originalText en gris.
+     * Devuelve el modelo Bubble asociado a este overlay.
+     * @return globo representado por el overlay
+     */
+    public Bubble getBubble() {
+        // Se expone para que el panel pueda refrescar el overlay tras editar el texto
+        return bubble;
+    }
+
+    /**
+     * Refresca el texto mostrado si el overlay no esta en modo edicion.
+     */
+    public void refreshText() {
+        // Evitamos pisar el TextField mientras el usuario esta escribiendo
+        if (!editing) {
+            updateLabelText();
+        }
+    }
+
+    /**
+     * Actualiza el contenido del Label segun el translatedText u originalText.
+     * Si translatedText es null o vacio se muestra originalText en gris.
      */
     private void updateLabelText() {
-        // Si existe texto traducido, lo mostramos en color negro.
+        // En modo hitAreaOnly el label permanece invisible salvo mientras se edita
+        if (hitAreaOnly) {
+            textLabel.setOpacity(0);
+            return;
+        }
+        // Si existe texto traducido, lo mostramos en color negro
         if (bubble.getTranslatedText() != null && !bubble.getTranslatedText().isEmpty()) {
             textLabel.setText(bubble.getTranslatedText());
             textLabel.setTextFill(Color.BLACK);
         } else {
-            // Si no hay traducción, mostramos el texto original en gris para indicar que es el OCR.
+            // Si no hay traduccion, mostramos el texto original en gris para indicar que es el OCR
             textLabel.setText(bubble.getOriginalText() != null ? bubble.getOriginalText() : "");
             textLabel.setTextFill(Color.GRAY);
         }
     }
 
     /**
-     * Inicia la edición del texto: reemplaza el Label por un TextField editable.
-     * Al presionar Enter se guarda la edición, se marca editedByUser y se invoca el callback onEdit.
+     * Inicia la edicion del texto: reemplaza el Label por un TextField editable.
+     * Al presionar Enter o perder el foco se guarda la edicion.
      */
     private void startEditing() {
-        // Creamos un TextField con el texto actual (preferimos translatedText si existe).
+        // Evitamos iniciar una segunda edicion si ya estamos editando
+        if (editing) {
+            return;
+        }
+        editing = true;
+
+        // Creamos un TextField con el texto actual (preferimos translatedText si existe)
         String currentText = bubble.getTranslatedText() != null ? bubble.getTranslatedText() : bubble.getOriginalText();
         TextField editor = new TextField(currentText != null ? currentText : "");
-        // Ajustamos el tamaño para que ocupe el area del overlay con un pequeño padding.
-        editor.setPrefWidth(bubble.getWidth() - 8);
+        // Ajustamos el tamano para que ocupe el area del overlay
+        editor.setPrefWidth(Math.max(8, bubble.getWidth() - 8));
         editor.setPrefHeight(24);
+        // En modo hitAreaOnly ocultamos la imagen de fondo no debe impedir ver el campo
+        if (hitAreaOnly) {
+            editor.setStyle("-fx-background-color: white; -fx-text-fill: black;");
+        }
 
-        // Reemplazamos el Label por el TextField en la UI.
+        // Reemplazamos el Label por el TextField en la UI
         this.getChildren().clear();
         this.getChildren().add(editor);
         StackPane.setAlignment(editor, Pos.CENTER);
 
-        // Solicitamos foco y seleccionamos todo el texto para facilitar la edición.
+        // Solicitamos foco y seleccionamos todo el texto para facilitar la edicion
         editor.requestFocus();
         editor.selectAll();
 
-        // Manejo de Enter: guardamos la edición y restauramos el Label.
+        // Enter guarda la edicion y restaura el Label
         editor.setOnAction(evt -> finishEditing(editor));
 
-        // Manejo de foco perdido: también guardamos la edición para no perder cambios.
+        // Perdida de foco tambien guarda la edicion para no perder cambios
         editor.focusedProperty().addListener((obs, oldVal, newVal) -> {
             if (!newVal) {
-                // Si perdió foco, finalizamos la edición.
                 finishEditing(editor);
             }
         });
     }
 
     /**
-     * Finaliza la edición guardando el texto en el Bubble, marcando editedByUser y
+     * Finaliza la edicion guardando el texto en el Bubble, marcando editedByUser y
      * llamando al callback onEdit. Luego restaura el Label en la UI.
      * @param editor el TextField que contiene el texto editado
      */
     private void finishEditing(TextField editor) {
-        // Leemos el texto ingresado por el usuario.
+        // Evitamos ejecutar el cierre dos veces (Enter + perdida de foco)
+        if (!editing) {
+            return;
+        }
+        editing = false;
+
+        // Leemos el texto ingresado por el usuario
         String newText = editor.getText();
-        // Guardamos la nueva traducción en el modelo Bubble.
+        // Guardamos la nueva traduccion en el modelo Bubble
         bubble.setTranslatedText(newText);
-        // Marcamos que el usuario editó manualmente la traducción.
+        // Marcamos que el usuario edito manualmente la traduccion
         bubble.setEditedByUser(true);
 
-        // Invocamos el callback para notificar la edición.
-        try {
-            if (onEdit != null) {
+        // Notificamos la edicion al callback
+        if (onEdit != null) {
+            try {
                 onEdit.accept(bubble);
+            } catch (Exception e) {
+                // Si el callback falla, registramos el error y mantenemos la UI consistente
+                org.slf4j.LoggerFactory.getLogger(BubbleOverlay.class)
+                        .error("Error en callback onEdit del globo {}: {}", bubble.getId(), e.getMessage(), e);
             }
-        } catch (Exception e) {
-            // Si el callback falla, no queremos que la UI quede inconsistente; registramos en consola.
-            System.err.println("Error en onEdit callback: " + e.getMessage());
         }
 
-        // Restauramos el Label con el nuevo texto.
-        this.getChildren().clear();
+        // Restauramos el Label con el nuevo texto
         updateLabelText();
+        this.getChildren().clear();
         this.getChildren().add(textLabel);
         StackPane.setAlignment(textLabel, Pos.CENTER);
     }
 }
-

@@ -43,7 +43,7 @@ public class AuthController {
      * @param email direccion de correo del nuevo usuario
      * @param password contraseña del nuevo usuario
      */
-    public void handleRegister(String email, String password) {
+    public boolean handleRegister(String email, String password) {
         // Llamamos al servicio de registro con los datos del usuario.
         boolean success = this.authService.register(email, password);
         // Verificamos si el registro fue exitoso.
@@ -58,6 +58,7 @@ public class AuthController {
             // Mostramos un mensaje de error en consola para debugging.
             System.err.println("Error: No se pudo registrar el usuario. El email puede ya estar en uso.");
         }
+        return success;
     }
 
     /**
@@ -65,7 +66,7 @@ public class AuthController {
      * @param email direccion de correo a verificar
      * @param code codigo de confirmacion enviado al email
      */
-    public void handleVerification(String email, String code) {
+    public boolean handleVerification(String email, String code) {
         // Llamamos al servicio de verificacion con el email y codigo.
         boolean success = this.authService.verifyEmail(email, code);
         // Verificamos si la verificacion fue exitosa.
@@ -80,6 +81,7 @@ public class AuthController {
             // Mostramos un mensaje de error en consola para debugging.
             System.err.println("Error: Codigo de verificacion incorrecto.");
         }
+        return success;
     }
 
     /**
@@ -87,7 +89,7 @@ public class AuthController {
      * @param email direccion de correo del usuario
      * @param password contraseña del usuario
      */
-    public void handleLogin(String email, String password) {
+    public boolean handleLogin(String email, String password) {
         // Llamamos al servicio de login con las credenciales del usuario.
         User user = this.authService.login(email, password);
         // Verificamos si el login fue exitoso (no devolvio null).
@@ -96,12 +98,13 @@ public class AuthController {
             logger.info("Login exitoso para: " + email);
             // Navegamos a la pantalla principal de la aplicacion.
             this.screenController.showMainScreen();
-        } else {
-            // Registramos el error de login en los logs.
-            logger.error("Error en el login para: " + email);
-            // Mostramos un mensaje de error en consola para debugging.
-            System.err.println("Error: Email o contraseña incorrectos.");
+            return true;
         }
+        // Registramos el error de login en los logs.
+        logger.error("Error en el login para: " + email);
+        // Mostramos un mensaje de error en consola para debugging.
+        System.err.println("Error: Email o contraseña incorrectos.");
+        return false;
     }
 
     /**

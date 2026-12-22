@@ -1,80 +1,108 @@
 package com.mangatl.ui.screens;
 
-// Importamos VBox para crear un contenedor vertical de componentes.
-
 import com.mangatl.controllers.AuthController;
+import com.mangatl.controllers.ScreenController;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
-
-// Importamos Label para mostrar el titulo y mensajes de error.
-// Importamos TextField para recibir el email del usuario.
-// Importamos PasswordField para recibir la contraseña de forma segura (oculta).
-// Importamos Button para crear el boton de registro.
-// Importamos Pos para centrar el contenido del VBox.
-// Importamos Insets para agregar padding alrededor del contenido.
-// Importamos AuthController para conectar los eventos de registro.
 
 /**
  * RegisterScreen es la pantalla de registro de nuevos usuarios.
- * Recibe email y contraseña, valida que no estén vacios y llamaa
+ * Recibe email y contrasena, valida que no esten vacios y llama a
  * AuthController para iniciar el flujo de registro y verificacion.
  */
 public class RegisterScreen extends VBox {
 
-    // Referencia al controlador de autenticacion para manejar el registro.
+    // Referencia al controlador de autenticacion para manejar el registro
     private final AuthController authController;
-    // Campo de texto para capturar el email del usuario.
+    // Referencia al controlador de pantallas para volver atras
+    private final ScreenController screenController;
+    // Campo de texto para capturar el email del usuario
     private final TextField emailField;
-    // Campo de contraseña para capturar la contraseña del usuario de forma segura.
+    // Campo de contrasena para capturar la contrasena del usuario de forma segura
     private final PasswordField passwordField;
-    // Label para mostrar mensajes de error al usuario cuando hay validacion fallida.
+    // Label para mostrar mensajes de error al usuario cuando hay validacion fallida
     private final Label errorLabel;
 
     /**
      * Construye la pantalla de registro con todos los componentes visuales.
      * Inicializa los campos, el boton y configura los listeners necesarios.
      * @param authController controlador de autenticacion para manejar el registro
+     * @param screenController controlador de navegacion para volver a la pantalla de bienvenida
      */
-    public RegisterScreen(AuthController authController) {
-        // Guardamos la referencia del controlador para usarla en los eventos.
+    public RegisterScreen(AuthController authController, ScreenController screenController) {
+        // Guardamos la referencia del controlador para usarla en los eventos
         this.authController = authController;
-        // Configuramos la alineacion del VBox al centro.
+        this.screenController = screenController;
+        // Fondo oscuro degradado y contenido centrado
+        this.getStyleClass().add("auth-root");
         this.setAlignment(Pos.CENTER);
-        // Configuramos el espaciado vertical entre componentes.
-        this.setSpacing(12);
-        // Configuramos el padding alrededor del contenido para evitar edges.
         this.setPadding(new Insets(20));
 
-        // Creamos el label del titulo para identificar la pantalla.
-        Label titleLabel = new Label("Create Account");
-        // Creamos el campo de email para que el usuario ingrese su correo.
-        this.emailField = new TextField();
-        // Configuramos el prompt text para indicar que es el campo de email.
-        this.emailField.setPromptText("Email");
-        // Creamos el campo de contraseña para capturar la contraseña de forma oculta.
-        this.passwordField = new PasswordField();
-        // Configuramos el prompt text para indicar que es el campo de contraseña.
-        this.passwordField.setPromptText("Password");
+        // Tarjeta central que agrupa la marca y el formulario
+        VBox card = new VBox(12);
+        card.getStyleClass().add("auth-card");
+        card.setPrefWidth(400);
+        card.setMaxWidth(400);
+        card.setAlignment(Pos.TOP_LEFT);
 
-        // Creamos el boton de registro para enviar los datos.
-        Button registerButton = new Button("Register");
-        // Configuramos la accion del boton cuando se presiona.
+        // Cabecera de marca de la aplicacion
+        Label markLabel = new Label("MT");
+        markLabel.getStyleClass().add("brand-mark");
+        Label brandLabel = new Label("MangaTL");
+        brandLabel.getStyleClass().add("brand-title");
+        HBox brandRow = new HBox(10, markLabel, brandLabel);
+        brandRow.setAlignment(Pos.CENTER_LEFT);
+
+        // Titulo y subtitulo de la pantalla
+        Label titleLabel = new Label("Create your account");
+        titleLabel.getStyleClass().add("auth-title");
+        Label subtitleLabel = new Label(
+                "Start translating manga and manhwa. You will verify your email with a code.");
+        subtitleLabel.getStyleClass().add("auth-subtitle");
+        VBox titleBox = new VBox(4, titleLabel, subtitleLabel);
+
+        // Campo de email con su etiqueta
+        Label emailLabel = new Label("EMAIL");
+        emailLabel.getStyleClass().add("field-label");
+        this.emailField = new TextField();
+        this.emailField.setPromptText("you@example.com");
+        VBox emailBox = new VBox(5, emailLabel, this.emailField);
+
+        // Campo de contrasena con su etiqueta
+        Label passwordLabel = new Label("PASSWORD");
+        passwordLabel.getStyleClass().add("field-label");
+        this.passwordField = new PasswordField();
+        this.passwordField.setPromptText("Choose a password");
+        VBox passwordBox = new VBox(5, passwordLabel, this.passwordField);
+
+        // Label de error inicialmente oculto y sin ocupar espacio
+        this.errorLabel = new Label();
+        this.errorLabel.getStyleClass().add("error-label");
+        this.errorLabel.setVisible(false);
+        this.errorLabel.setManaged(false);
+
+        // Boton principal de registro a todo el ancho
+        Button registerButton = new Button("Create Account");
+        registerButton.getStyleClass().addAll("button", "button-primary");
+        registerButton.setMaxWidth(Double.MAX_VALUE);
         registerButton.setOnAction(event -> this.handleRegisterButtonClick());
 
-        // Creamos el label de error inicialmente vacio.
-        this.errorLabel = new Label();
-        // Hacemos el label de error invisible al inicio porque no hay errores aun.
-        this.errorLabel.setVisible(false);
-        // Configuramos el color del texto de error para que sea rojo.
-        this.errorLabel.setStyle("-fx-text-fill: red;");
+        // Boton secundario para volver a la portada
+        Button backButton = new Button("Back to home");
+        backButton.getStyleClass().add("button-ghost");
+        backButton.setMaxWidth(Double.MAX_VALUE);
+        backButton.setOnAction(event -> this.screenController.showWelcomeScreen());
 
-        // Agregamos todos los componentes al VBox en orden visual.
-        this.getChildren().addAll(titleLabel, emailField, passwordField, registerButton, errorLabel);
+        // Agregamos todos los componentes a la tarjeta en orden visual
+        card.getChildren().addAll(brandRow, titleBox, emailBox, passwordBox, this.errorLabel,
+                registerButton, backButton);
+        this.getChildren().add(card);
     }
 
     /**
@@ -82,33 +110,38 @@ public class RegisterScreen extends VBox {
      * Valida que email y password no esten vacios antes de llamar al controlador.
      */
     private void handleRegisterButtonClick() {
-        // Obtenemos el email del campo de texto.
+        // Obtenemos el email y la contrasena de los campos
         String email = this.emailField.getText();
-        // Obtenemos la contraseña del campo de contraseña.
         String password = this.passwordField.getText();
 
-        // Validamos que el email no sea vacio ni solo espacios en blanco.
-        if (email == null || email.trim().isEmpty()) {
-            // Mostramos el label de error si esta vacio.
-            this.errorLabel.setText("Please fill in all fields");
-            this.errorLabel.setVisible(true);
-            // Terminamos el metodo sin procesar el registro.
+        // Validamos que ambos campos tengan contenido
+        if (email == null || email.trim().isEmpty() || password == null || password.trim().isEmpty()) {
+            showError("Please fill in all fields");
             return;
         }
 
-        // Validamos que la contraseña no sea vacia ni solo espacios en blanco.
-        if (password == null || password.trim().isEmpty()) {
-            // Mostramos el label de error si esta vacio.
-            this.errorLabel.setText("Please fill in all fields");
-            this.errorLabel.setVisible(true);
-            // Terminamos el metodo sin procesar el registro.
-            return;
+        // Ocultamos el error y delegamos el registro en el controlador
+        clearError();
+        if (!this.authController.handleRegister(email, password)) {
+            showError("Registration failed. Check the email and try again.");
         }
+    }
 
-        // Ocultamos el label de error porque la validacion fue correcta.
+    /**
+     * Muestra un mensaje de error visible en la tarjeta.
+     * @param message texto de error a mostrar
+     */
+    private void showError(String message) {
+        this.errorLabel.setText(message);
+        this.errorLabel.setVisible(true);
+        this.errorLabel.setManaged(true);
+    }
+
+    /**
+     * Oculta el mensaje de error de la tarjeta.
+     */
+    private void clearError() {
         this.errorLabel.setVisible(false);
-        // Llamamos al controlador de autenticacion para procesar el registro.
-        this.authController.handleRegister(email, password);
+        this.errorLabel.setManaged(false);
     }
 }
-

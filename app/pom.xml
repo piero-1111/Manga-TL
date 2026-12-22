@@ -91,6 +91,13 @@
             <artifactId>commons-compress</artifactId>
             <version>1.26.0</version>
         </dependency>
+        <!-- TWELVEMONKEYS WEBP - Decodificación de imagenes WebP
+             Muchos CBZ incluyen paginas .webp que ImageIO no lee por defecto -->
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-webp</artifactId>
+            <version>3.12.0</version>
+        </dependency>
         <!--BOUNCY CASTLE - Criptografía para token offline
             Cifra el JWT local que permite usar la app sin internet
             por hasta 7 días (el token se renueva cada vez que se inicia la app) -->
@@ -184,6 +191,13 @@
                 <configuration>
                     <mainClass>${main.class}</mainClass>
                 </configuration>
+            </plugin>
+            <!-- SUREFIRE - Ejecuta las pruebas JUnit 5 con: mvn test
+                 La version por defecto de Maven es antigua y no detecta JUnit 5 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
             </plugin>
             <!--SHADE - Genera el fat JAR con todo incluido
                 Un fat JAR es un único .jar que contiene el código

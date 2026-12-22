@@ -1,6 +1,13 @@
 # Compiled class file
 *.class
 
+# Build output
+app/target/
+app/dependency-reduced-pom.xml
+flask/__pycache__/
+__pycache__/
+*.pyc
+
 # Log file
 *.log
 

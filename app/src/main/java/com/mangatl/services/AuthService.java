@@ -2,31 +2,45 @@ package com.mangatl.services;
 
 // Importamos LocalDateTime para asignar fechas de reset de páginas en el usuario.
 
+import com.mangatl.config.AppConfig;
 import com.mangatl.models.User;
+import com.mangatl.security.PasswordHasher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
 
-// Importamos la clase User que representa un usuario autenticado en el sistema.
-// Importamos SLF4J Logger para registrar eventos de autenticacion y operaciones.
-
 /**
- * AuthService maneja la autenticacion de usuarios simulando comunicacion con FastAPI.
- * Por ahora devuelve respuestas hardcodeadas — después se reemplazará con llamados HTTP.
- * Almacena el usuario actualmente autenticado en memoria durante la sesion.
+ * AuthService maneja la autenticacion local del MVP (registro, verificacion,
+ * login y logout) manteniendo el usuario actual en memoria durante la sesion.
+ * Las credenciales de demostracion y el codigo de verificacion se leen de
+ * AppConfig para no hardcodear secretos en el codigo.
  */
 public class AuthService {
 
     // Logger para registrar eventos de autenticacion y ayudar con debugging.
     private static final Logger logger = LoggerFactory.getLogger(AuthService.class);
+    // Configuracion de la que se leen credenciales demo y codigo de verificacion.
+    private final AppConfig config;
     // Usuario actualmente autenticado en la aplicacion (null si no hay sesion activa).
     private User currentUser;
 
     /**
-     * Constructor que inicializa el servicio sin usuario autenticado.
+     * Constructor que inicializa el servicio sin usuario autenticado usando la configuracion global.
      */
     public AuthService() {
+        // Delegamos en el constructor con AppConfig para compartir la misma configuracion
+        this(AppConfig.get());
+    }
+
+    /**
+     * Constructor con configuracion explicita (util para pruebas).
+     * @param config configuracion con auth.demo.password y auth.verification.code
+     */
+    public AuthService(AppConfig config) {
+        // Guardamos la configuracion recibida
+        this.config = config;
         // Inicializamos el usuario actual como null ya que la app inicia sin sesion.
         this.currentUser = null;
         // Registramos la creacion del servicio de autenticacion.
@@ -34,15 +48,15 @@ public class AuthService {
     }
 
     /**
-     * Registra un nuevo usuario en el sistema.
-     * Por ahora acepta cualquier email y siempre devuelve true.
+     * Registra un nuevo usuario en el sistema local del MVP.
+     * Acepta cualquier email no vacio y crea la sesion en el siguiente paso.
      * @param email direccion de correo del nuevo usuario
-     * @param password contraseña en texto plano (despues sera hasheada)
-     * @return true si el registro fue exitoso, false si el email ya existe
+     * @param password contraseña en texto plano
+     * @return true si el registro fue exitoso, false si el email es invalido
      */
     public boolean register(String email, String password) {
         // Validamos que el email no sea vacio ni nulo.
-        if (email == null || email.isEmpty()) {
+        if (email == null || email.trim().isEmpty()) {
             // Registramos el intento fallido por email invalido.
             logger.warn("Intento de registro con email vacio o nulo");
             // Devolvemos false para indicar que no se puede registrar.
@@ -50,22 +64,22 @@ public class AuthService {
         }
         // Registramos el registro exitoso en los logs.
         logger.info("Usuario registrado exitosamente: " + email);
-        // Por ahora aceptamos cualquier registro, devolvemos true siempre.
+        // En el MVP local el registro se completa tras verificar el email.
         return true;
     }
 
     /**
-     * Verifica el email del usuario usando un codigo de confirmacion.
-     * Por ahora acepta unicamente el codigo "123456".
+     * Verifica el email del usuario usando el codigo configurado en AppConfig.
      * @param email direccion de correo a verificar
      * @param code codigo de confirmacion enviado al email
      * @return true si el codigo es correcto, false en caso contrario
      */
     public boolean verifyEmail(String email, String code) {
-        // Definimos el codigo correcto para verificacion (hardcodeado por ahora).
-        String correctCode = "123456";
-        // Validamos que el codigo ingresado sea el esperado.
-        if (correctCode.equals(code)) {
+        // Leemos el codigo correcto desde la configuracion (sin hardcodearlo)
+        String correctCode = this.config.getVerificationCode();
+        // Comparamos en tiempo constante para no filtrar el codigo por temporizacion
+        String candidate = code == null ? null : code.trim();
+        if (PasswordHasher.constantTimeEquals(correctCode, candidate)) {
             // Registramos la verificacion exitosa.
             logger.info("Email verificado exitosamente: " + email);
             // Devolvemos true para indicar que la verificacion fue correcta.
@@ -78,28 +92,70 @@ public class AuthService {
     }
 
     /**
-     * Autentica un usuario con email y contraseña.
-     * Por ahora acepta cualquier email y contraseña "password123".
+     * Comprueba si una contrasena coincide con la contrasena local activa.
+     * Si el usuario definio una contrasena personalizada se valida contra su hash PBKDF2;
+     * en caso contrario se usa la contrasena demo de la configuracion.
+     * @param password contrasena en texto plano
+     * @return true si la contrasena es correcta
+     */
+    public boolean verifyCurrentPassword(String password) {
+        if (password == null) {
+            return false;
+        }
+        if (this.config.hasCustomPassword()) {
+            // Validamos contra el hash almacenado (nunca contra texto plano)
+            return PasswordHasher.verify(password, this.config.getPasswordHash());
+        }
+        // Sin contrasena personalizada usamos la clave demo local
+        return PasswordHasher.constantTimeEquals(this.config.getDemoPassword(), password);
+    }
+
+    /**
+     * Actualiza la contrasena local guardando solo su hash PBKDF2 y persistiendo la configuracion.
+     * @param newPassword nueva contrasena en texto plano que cumple la politica
+     * @return true si se guardo correctamente
+     */
+    public boolean updatePassword(String newPassword) {
+        // Validamos la politica minima antes de tocar la configuracion
+        if (!PasswordHasher.meetsPolicy(newPassword)) {
+            logger.warn("Intento de establecer una contrasena local demasiado corta");
+            return false;
+        }
+        // Guardamos el hash anterior para poder revertir si falla el guardado
+        String previousHash = this.config.getPasswordHash();
+        this.config.set("auth.password.hash", PasswordHasher.hash(newPassword));
+        try {
+            this.config.save();
+            logger.info("Contrasena local actualizada correctamente");
+            return true;
+        } catch (IOException e) {
+            // Restauramos el valor anterior para no dejar la configuracion inconsistente
+            this.config.set("auth.password.hash", previousHash);
+            logger.error("No se pudo guardar la nueva contrasena local: {}", e.getMessage(), e);
+            return false;
+        }
+    }
+
+    /**
+     * Autentica un usuario con email y la contrasena demo configurada.
      * @param email direccion de correo del usuario
      * @param password contraseña en texto plano
      * @return objeto User si la autenticacion es exitosa, null en caso contrario
      */
     public User login(String email, String password) {
-        // Definimos la contraseña correcta (hardcodeada por ahora).
-        String correctPassword = "password123";
-        // Validamos que la contraseña sea la esperada.
-        if (correctPassword.equals(password)) {
+        // Validamos que email y contrasena sean validos (hash personalizado o clave demo)
+        if (email != null && !email.trim().isEmpty() && verifyCurrentPassword(password)) {
             // Creamos un nuevo usuario con datos por defecto.
             User user = new User();
-            // Asignamos un ID unico basado en el email (simplificado).
-            user.setId("user_" + email.hashCode());
+            // Asignamos un ID unico basado en el email (simplificado para el MVP local).
+            user.setId("user_" + email.trim().toLowerCase().hashCode());
             // Asignamos el email autenticado.
-            user.setEmail(email);
+            user.setEmail(email.trim());
             // Asignamos el plan por defecto (FREE).
             user.setPlan("FREE");
             // Inicializamos el contador de paginas a 0.
             user.setPagesUsedToday(0);
-            // Asignamos la fecha de reset a ahora (después el servidor lo actualizará).
+            // Asignamos la fecha de reset a manana.
             user.setPagesResetAt(LocalDateTime.now().plusDays(1));
             // Guardamos el usuario en el atributo de sesion actual.
             this.currentUser = user;
@@ -110,7 +166,7 @@ public class AuthService {
         }
         // Registramos un intento fallido de autenticacion.
         logger.warn("Intento fallido de autenticacion para: " + email);
-        // Devolvemos null si la contraseña no coincide.
+        // Devolvemos null si las credenciales no coinciden.
         return null;
     }
 

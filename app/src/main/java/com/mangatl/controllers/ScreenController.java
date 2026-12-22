@@ -2,6 +2,7 @@ package com.mangatl.controllers;
 
 // Importamos BorderPane porque el controlador recibira y manipulera la raiz de la UI.
 
+import com.mangatl.services.AuthService;
 import com.mangatl.services.FlaskClient; // Importamos FlaskClient para pasar al EditorScreen
 import com.mangatl.ui.screens.*;
 import javafx.scene.layout.BorderPane;
@@ -31,6 +32,10 @@ public class ScreenController {
     private final TranslationController translationController;
     // Referencia al cliente Flask para pasarla al EditorScreen y usar servicios locales.
     private final FlaskClient flaskClient;
+    // Servicio de autenticacion compartido para la pantalla de ajustes (cambio de contrasena).
+    private AuthService authService;
+    // Callback que recarga los proveedores de traduccion al guardar la configuracion.
+    private Runnable configReloader;
 
     /**
      * Construye el controlador de pantallas y guarda la referencia al BorderPane principal.
@@ -65,6 +70,52 @@ public class ScreenController {
     }
 
     /**
+     * Inyecta el servicio de autenticacion compartido para la pantalla de ajustes.
+     * @param authService servicio de autenticacion de la aplicacion
+     */
+    public void setAuthService(AuthService authService) {
+        // Guardamos la referencia para permitir cambiar la contrasena local desde Ajustes
+        this.authService = authService;
+    }
+
+    /**
+     * Devuelve el servicio de autenticacion compartido.
+     * @return AuthService inyectado o null en pruebas
+     */
+    public AuthService getAuthService() {
+        // Expuesto para que SettingsScreen y MainScreen consulten la sesion actual
+        return authService;
+    }
+
+    /**
+     * Registra la accion que recarga los proveedores al guardar la configuracion.
+     * @param configReloader callback de recarga (puede ser null)
+     */
+    public void setConfigReloader(Runnable configReloader) {
+        // Se invoca despues de persistir los cambios de Ajustes
+        this.configReloader = configReloader;
+    }
+
+    /**
+     * Notifica que la configuracion cambio para aplicar los nuevos proveedores en vivo.
+     */
+    public void notifyConfigChanged() {
+        // Ejecutamos el callback si fue registrado por Main
+        if (this.configReloader != null) {
+            this.configReloader.run();
+        }
+    }
+
+    /**
+     * Devuelve el cliente Flask compartido.
+     * @return FlaskClient de la aplicacion
+     */
+    public FlaskClient getFlaskClient() {
+        // Expuesto para que MainScreen pueda mostrar el estado del servicio local
+        return flaskClient;
+    }
+
+    /**
      * Muestra la pantalla de bienvenida en el centro del BorderPane principal.
      * Crea una nueva instancia de `WelcomeScreen` y la coloca con `setCenter()`.
      */
@@ -84,7 +135,7 @@ public class ScreenController {
      */
     public void showRegisterScreen() {
         // Instanciamos la pantalla de registro usando el AuthController almacenado.
-        RegisterScreen register = new RegisterScreen(this.authController);
+        RegisterScreen register = new RegisterScreen(this.authController, this);
         // Colocamos la vista de registro en el area central del BorderPane.
         this.rootPane.setCenter(register);
         // Registramos el evento de navegacion en el logger.
@@ -111,7 +162,7 @@ public class ScreenController {
      */
     public void showLoginScreen() {
         // Instanciamos la pantalla de login usando el AuthController almacenado.
-        LoginScreen login = new LoginScreen(this.authController);
+        LoginScreen login = new LoginScreen(this.authController, this);
         // Colocamos la vista de login en el area central del BorderPane.
         this.rootPane.setCenter(login);
         // Registramos el evento de navegacion en el logger.
@@ -147,15 +198,49 @@ public class ScreenController {
     }
 
     /**
+     * Reanuda un proyecto guardado abriendolo en el editor.
+     * @param projectId identificador del proyecto a cargar desde disco
+     */
+    public void showEditorScreen(String projectId) {
+        // Creamos un editor nuevo y le pedimos que cargue el proyecto en segundo plano
+        EditorScreen editor = new EditorScreen(this, this.translationController, this.flaskClient);
+        this.rootPane.setCenter(editor);
+        editor.loadProjectAsync(projectId);
+        logger.info("Navegacion: reanudando proyecto {} en EditorScreen", projectId);
+    }
+
+    /**
      * Muestra la pantalla de configuracion (SettingsScreen) en el centro del BorderPane.
      * Crea una nueva instancia de `SettingsScreen` y la coloca con `setCenter()`.
      */
     public void showSettingsScreen() {
-        // Instanciamos la pantalla de ajustes para mostrar opciones al usuario.
-        SettingsScreen settings = new SettingsScreen();
+        // Abrimos la seccion general por defecto
+        showSettingsScreen(SettingsScreen.SECTION_TRANSLATION);
+    }
+
+    /**
+     * Muestra la pantalla de configuracion abriendo una seccion concreta.
+     * @param section identificador de la seccion inicial (translation, local-ai, api-keys, ocr, security)
+     */
+    public void showSettingsScreen(String section) {
+        // Instanciamos la pantalla de ajustes con la seccion solicitada
+        SettingsScreen settings = new SettingsScreen(this, this.flaskClient, section);
         // Establecemos la vista de ajustes en el area central del BorderPane.
         this.rootPane.setCenter(settings);
         // Registramos el evento de navegacion en los logs.
-        logger.info("Navegacion: mostrando SettingsScreen");
+        logger.info("Navegacion: mostrando SettingsScreen ({})", section);
+    }
+
+    /**
+     * Cierra la sesion actual si existe un AuthController y vuelve a la bienvenida.
+     */
+    public void logout() {
+        // Delegamos en AuthController para limpiar la sesion y navegar.
+        if (this.authController != null) {
+            this.authController.handleLogout();
+        } else {
+            // Sin AuthController solo navegamos a la pantalla de bienvenida.
+            this.showWelcomeScreen();
+        }
     }
 }

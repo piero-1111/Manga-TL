@@ -1,77 +1,241 @@
-# Importa los módulos necesarios de Flask
-from flask import Flask, request, jsonify # Importa Flask para la aplicación, request para manejar las peticiones y jsonify para devolver respuestas JSON
+"""
+Microservidor Flask local de MangaTL: OCR e inpainting.
 
-# Inicializa la aplicación Flask
-app = Flask(__name__) # Crea una instancia de la aplicación Flask
+Solo acepta peticiones desde localhost. Es iniciado y detenido por la
+aplicacion Java de escritorio; no debe exponerse a la red.
 
-# Endpoint de salud para verificar que el servidor está corriendo
-@app.route("/health", methods=["GET"]) # Define la ruta /health que solo acepta peticiones GET
-def health(): # Define la función para el endpoint /health
-    # Devuelve un estado "ok" si el servidor está funcionando
-    return jsonify({"status": "ok"}) # Retorna una respuesta JSON indicando que el servidor está OK
+Endpoints:
+    GET  /health          -> estado del servidor y motores disponibles
+    POST /ocr/japanese    -> OCR japones (manga-ocr) sobre imagen base64
+    POST /ocr/korean      -> OCR coreano (PaddleOCR) sobre imagen base64
+    POST /inpaint         -> borra el texto de los globos indicados
+"""
 
-# Bloque de comentario para el endpoint /ocr/japanese
-# POST /ocr/japanese
-# Recibe:
-#   JSON con "image" (string base64)
-# Devuelve:
-#   JSON con "bubbles" (lista de objetos), cada objeto bubble contiene:
-#     - id (string)
-#     - text (string)
-#     - x, y, width, height (int)
-@app.route("/ocr/japanese", methods=["POST"]) # Define la ruta /ocr/japanese que solo acepta peticiones POST
-def ocr_japanese(): # Define la función para el endpoint /ocr/japanese
-    data = request.get_json() # Obtiene los datos JSON de la petición
-    image_base64 = data.get("image") # Extrae la cadena base64 de la imagen del JSON
+import base64  # Decodificacion/codificacion de imagenes en base64
+import binascii  # Deteccion de base64 invalido
+import logging  # Registro de eventos del servidor
+import os  # Lectura de variables de entorno (puerto)
 
-    # Coordenadas y texto hardcodeados para el OCR japonés
-    bubbles = [ # Crea una lista de burbujas con datos hardcodeados
-        {"id": "1", "text": "日本語のテキスト", "x": 10, "y": 20, "width": 100, "height": 50}, # Primera burbuja
-        {"id": "2", "text": "日本語のテキスト", "x": 120, "y": 70, "width": 80, "height": 40}, # Segunda burbuja
-    ]
+from flask import Flask, jsonify, request
 
-    # Devuelve la lista de burbujas en formato JSON
-    return jsonify({"bubbles": bubbles}) # Retorna las burbujas hardcodeadas en formato JSON
+import inpainting  # Servicio de inpainting (OpenCV/Pillow/PNG puro)
+import ocr_engine  # Motores de OCR japones y coreano
 
-# Bloque de comentario para el endpoint /ocr/korean
-# POST /ocr/korean
-# Recibe:
-#   JSON con "image" (string base64)
-# Devuelve:
-#   JSON con "bubbles" (lista de objetos), cada objeto bubble contiene:
-#     - id (string)
-#     - text (string)
-#     - x, y, width, height (int)
-@app.route("/ocr/korean", methods=["POST"]) # Define la ruta /ocr/korean que solo acepta peticiones POST
-def ocr_korean(): # Define la función para el endpoint /ocr/korean
-    data = request.get_json() # Obtiene los datos JSON de la petición
-    image_base64 = data.get("image") # Extrae la cadena base64 de la imagen del JSON
+# Logger del modulo
+logger = logging.getLogger(__name__)
 
-    # Coordenadas y texto hardcodeados para el OCR coreano
-    bubbles = [ # Crea una lista de burbujas con datos hardcodeados
-        {"id": "1", "text": "한국어 텍스트", "x": 15, "y": 25, "width": 110, "height": 55}, # Primera burbuja
-        {"id": "2", "text": "한국어 텍스트", "x": 130, "y": 80, "width": 90, "height": 45}, # Segunda burbuja
-    ]
+# Direcciones consideradas locales (IPv4 e IPv6 loopback)
+_LOCAL_ADDRESSES = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
-    # Devuelve la lista de burbujas en formato JSON
-    return jsonify({"bubbles": bubbles}) # Retorna las burbujas hardcodeadas en formato JSON
+# Tamano maximo aceptado para una peticion (50 MB)
+_MAX_CONTENT_LENGTH = 50 * 1024 * 1024
 
-# Bloque de comentario para el endpoint /inpaint
-# POST /inpaint
-# Recibe:
-#   JSON con "image" (string base64)
-#   JSON con "bubbles" (lista de objetos, cada objeto bubble contiene x, y, width, height)
-# Devuelve:
-#   JSON con "image" (string base64 de la imagen, sin modificar por ahora)
-@app.route("/inpaint", methods=["POST"]) # Define la ruta /inpaint que solo acepta peticiones POST
-def inpaint(): # Define la función para el endpoint /inpaint
-    data = request.get_json() # Obtiene los datos JSON de la petición
-    image_base64 = data.get("image") # Extrae la cadena base64 de la imagen del JSON
-    bubbles = data.get("bubbles", []) # Extrae la lista de burbujas del JSON (por ahora no se usa)
 
-    # Por ahora, simplemente devuelve la misma imagen base64 sin modificar
-    return jsonify({"image": image_base64}) # Retorna la misma imagen base64 sin modificar
+def _error(message, status):
+    """Construye una respuesta JSON de error con el codigo HTTP indicado."""
+    return jsonify({"error": message}), status
 
-# Inicia el servidor Flask en localhost puerto 5000
-if __name__ == "__main__": # Verifica si el script se está ejecutando directamente
-    app.run(host="127.0.0.1", port=5000) # Inicia la aplicación Flask en localhost en el puerto 5000
+
+def _decode_image_field(payload):
+    """
+    Extrae y valida el campo 'image' en base64 de un cuerpo JSON.
+
+    @param payload dict con el JSON de la peticion
+    @return bytes de la imagen decodificada
+    @throws ValueError si el campo falta o no es base64 valido
+    """
+    image_value = payload.get("image")
+    if not isinstance(image_value, str) or not image_value.strip():
+        raise ValueError("el campo 'image' es obligatorio y debe ser base64")
+    # Aceptamos prefijos data URL del tipo data:image/png;base64,...
+    if image_value.startswith("data:") and "," in image_value:
+        image_value = image_value.split(",", 1)[1]
+    try:
+        data = base64.b64decode(image_value, validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("el campo 'image' no es base64 valido")
+    if not data:
+        raise ValueError("la imagen decodificada esta vacia")
+    return data
+
+
+def _validate_bubbles_field(payload):
+    """Valida que 'bubbles' sea una lista de objetos con coordenadas numericas."""
+    bubbles = payload.get("bubbles", [])
+    if not isinstance(bubbles, list):
+        raise ValueError("el campo 'bubbles' debe ser una lista")
+    for bubble in bubbles:
+        if not isinstance(bubble, dict):
+            raise ValueError("cada globo debe ser un objeto JSON")
+        for key in ("x", "y", "width", "height"):
+            value = bubble.get(key)
+            if not isinstance(value, (int, float)) or isinstance(value, bool):
+                raise ValueError("cada globo requiere '%s' numerico" % key)
+    return bubbles
+
+
+def create_app(engines=None, inpaint_func=None):
+    """
+    Crea la aplicacion Flask con sus dependencias inyectables.
+
+    @param engines dict opcional con motores OCR por idioma ("ja", "ko")
+    @param inpaint_func funcion opcional (image_bytes, bubbles) -> bytes
+    @return instancia Flask configurada
+    """
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = _MAX_CONTENT_LENGTH
+    app.config["JSON_AS_ASCII"] = False
+
+    # Motores OCR: los inyectados (tests) tienen prioridad sobre los reales
+    engine_map = dict(engines) if engines else {}
+    inpaint_impl = inpaint_func if inpaint_func is not None else inpainting.inpaint
+
+    def get_engine(language):
+        """Obtiene (o crea de forma perezosa) el motor OCR de un idioma."""
+        if language not in engine_map:
+            engine_map[language] = ocr_engine.create_engine(language)
+        return engine_map[language]
+
+    def engine_available(language):
+        """Comprueba si el motor de un idioma esta disponible sin lanzar errores."""
+        try:
+            engine = get_engine(language)
+            is_available = getattr(engine, "is_available", None)
+            return bool(is_available()) if callable(is_available) else True
+        except Exception:
+            return False
+
+    def is_local_request():
+        """Devuelve True solo si la peticion proviene de loopback."""
+        remote = request.remote_addr or ""
+        return remote in _LOCAL_ADDRESSES
+
+    @app.before_request
+    def enforce_localhost():
+        """Rechaza con 403 cualquier peticion que no venga de localhost."""
+        if not is_local_request():
+            logger.warning("Peticion rechazada desde %s a %s", request.remote_addr, request.path)
+            return _error("solo se aceptan peticiones desde localhost", 403)
+        return None
+
+    @app.errorhandler(413)
+    def payload_too_large(_error_obj):
+        """Devuelve JSON claro cuando la imagen supera el limite permitido."""
+        return _error("la peticion excede el tamano maximo permitido", 413)
+
+    @app.errorhandler(404)
+    def not_found(_error_obj):
+        """Devuelve JSON claro para rutas inexistentes."""
+        return _error("ruta no encontrada", 404)
+
+    @app.errorhandler(405)
+    def method_not_allowed(_error_obj):
+        """Devuelve JSON claro para metodos HTTP no permitidos."""
+        return _error("metodo no permitido", 405)
+
+    @app.route("/health", methods=["GET"])
+    def health():
+        """Informa que el servidor esta vivo y que motores estan disponibles."""
+        payload = {
+            "status": "ok",
+            "engines": {
+                "japanese": engine_available("ja"),
+                "korean": engine_available("ko"),
+                "inpainting": bool(inpainting.is_available()),
+            },
+        }
+        return jsonify(payload), 200
+
+    def handle_ocr(language):
+        """Flujo comun de los endpoints de OCR (validacion + motor + respuesta)."""
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return _error("se esperaba un cuerpo JSON", 400)
+        try:
+            image_bytes = _decode_image_field(payload)
+        except ValueError as exc:
+            return _error(str(exc), 400)
+
+        try:
+            engine = get_engine(language)
+            is_available = getattr(engine, "is_available", None)
+            if callable(is_available) and not is_available():
+                return _error("motor de OCR no disponible para el idioma '%s'" % language, 503)
+            bubbles = engine.detect(image_bytes)
+        except ocr_engine.OcrUnavailableError as exc:
+            logger.warning("OCR no disponible (%s): %s", language, exc)
+            return _error(str(exc), 503)
+        except ocr_engine.OcrError as exc:
+            logger.error("Error de OCR (%s): %s", language, exc)
+            return _error(str(exc), 500)
+        except ValueError as exc:
+            logger.warning("Idioma de OCR invalido: %s", exc)
+            return _error(str(exc), 400)
+        except Exception:
+            logger.exception("Error inesperado en OCR (%s)", language)
+            return _error("error interno durante el OCR", 500)
+
+        # Normalizamos cada globo para garantizar el contrato de salida
+        normalized = []
+        for index, bubble in enumerate(bubbles or []):
+            normalized.append({
+                "id": str(bubble.get("id", index + 1)),
+                "text": str(bubble.get("text", "")),
+                "x": int(round(float(bubble.get("x", 0)))),
+                "y": int(round(float(bubble.get("y", 0)))),
+                "width": int(round(float(bubble.get("width", 0)))),
+                "height": int(round(float(bubble.get("height", 0)))),
+            })
+        return jsonify({"bubbles": normalized}), 200
+
+    @app.route("/ocr/japanese", methods=["POST"])
+    def ocr_japanese():
+        """Ejecuta OCR japones sobre la imagen base64 recibida."""
+        return handle_ocr("ja")
+
+    @app.route("/ocr/korean", methods=["POST"])
+    def ocr_korean():
+        """Ejecuta OCR coreano sobre la imagen base64 recibida."""
+        return handle_ocr("ko")
+
+    @app.route("/inpaint", methods=["POST"])
+    def inpaint():
+        """Borra el texto de los globos indicados y devuelve la imagen PNG base64."""
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return _error("se esperaba un cuerpo JSON", 400)
+        try:
+            image_bytes = _decode_image_field(payload)
+            bubbles = _validate_bubbles_field(payload)
+        except ValueError as exc:
+            return _error(str(exc), 400)
+
+        try:
+            cleaned = inpaint_impl(image_bytes, bubbles)
+        except inpainting.InpaintUnavailableError as exc:
+            logger.warning("Inpainting no disponible: %s", exc)
+            return _error(str(exc), 503)
+        except inpainting.InpaintError as exc:
+            logger.warning("Datos invalidos de inpainting: %s", exc)
+            return _error(str(exc), 400)
+        except Exception:
+            logger.exception("Error inesperado en inpainting")
+            return _error("error interno durante el inpainting", 500)
+
+        encoded = base64.b64encode(cleaned).decode("ascii")
+        return jsonify({"image": encoded}), 200
+
+    return app
+
+
+# Instancia por defecto para ejecutar con: python app.py
+app = create_app()
+
+
+if __name__ == "__main__":
+    # Configuramos logging basico para ver eventos en consola
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # El puerto puede cambiarse por variable de entorno; por defecto 5000
+    port = int(os.environ.get("MANGATL_FLASK_PORT", "5000"))
+    # Escucha unicamente en loopback por diseno
+    app.run(host="127.0.0.1", port=port)

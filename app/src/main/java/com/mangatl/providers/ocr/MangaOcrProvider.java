@@ -1,100 +1,70 @@
 package com.mangatl.providers.ocr;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mangatl.exceptions.OcrException;
 import com.mangatl.models.Bubble;
 import com.mangatl.services.FlaskClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
- * MangaOcrProvider implementa OcrProvider usando el microservidor Flask.
- * Esta clase actua como adapter que llama a FlaskClient y convierte la respuesta JSON
- * en objetos Bubble que el resto de la aplicacion pueda consumir.
+ * MangaOcrProvider implementa OcrProvider usando el microservidor Flask
+ * (endpoint /ocr/japanese con manga-ocr). Es el provider por defecto para japones.
  */
 public class MangaOcrProvider implements OcrProvider {
 
-    // Logger para registrar llamadas y errores en el provider.
+    // Logger para registrar llamadas y errores en el provider
     private static final Logger logger = LoggerFactory.getLogger(MangaOcrProvider.class);
-    // Cliente que realiza las llamadas HTTP al microservidor Flask.
+    // Cliente que realiza las llamadas HTTP al microservidor Flask
     private final FlaskClient flaskClient;
 
     /**
      * Constructor de MangaOcrProvider.
-     * @param flaskClient cliente HTTP que se usara para llamar a los endpoints de OCR
+     * @param flaskClient cliente HTTP que se usara para llamar al endpoint de OCR japones
      */
     public MangaOcrProvider(FlaskClient flaskClient) {
-        // Guardamos la instancia de FlaskClient para reutilizarla en las llamadas.
+        // Guardamos la instancia de FlaskClient para reutilizarla en las llamadas
         this.flaskClient = flaskClient;
     }
 
     /**
-     * Llama al endpoint /ocr/japanese del microservidor Flask y convierte la respuesta JSON
-     * en una lista de objetos Bubble. El parseo es intencionalmente simple y tolerante;
-     * en el futuro se reemplazara por un parseo con Jackson para mayor robustez.
+     * Llama al endpoint /ocr/japanese del microservidor Flask y convierte la respuesta
+     * JSON en una lista de objetos Bubble.
      * @param imageBase64 la imagen codificada en Base64
-     * @return lista de Bubble detectados o lista vacia si ocurre un error
+     * @return lista de Bubble detectados
+     * @throws OcrException si el microservidor falla o devuelve una respuesta invalida
      */
     @Override
-    public List<Bubble> detectBubbles(String imageBase64) {
-        // Registramos que vamos a solicitar OCR al microservicio.
-        logger.info("Solicitando OCR japonés al microservidor Flask");
-        // Lista que retornaremos al final del metodo.
-        List<Bubble> bubbles = new ArrayList<>();
-        try {
-            // Llamamos al cliente que hace la solicitud HTTP y obtenemos el JSON crudo como String.
-            String response = flaskClient.performJapaneseOcr(imageBase64);
-            // Si la respuesta es nula, devolvemos una lista vacía.
-            if (response == null) {
-                logger.warn("Respuesta nula del microservidor Flask para OCR japonés");
-                return bubbles;
-            }
-            // Parseamos la respuesta JSON con Jackson para obtener un árbol de nodos.
-            ObjectMapper mapper = new ObjectMapper();
-            JsonNode rootNode = mapper.readTree(response);
-            // Obtenemos el array "bubbles" del nodo raíz.
-            JsonNode bubblesNode = rootNode.get("bubbles");
-            if (bubblesNode == null || !bubblesNode.isArray()) {
-                // Si no existe o no es un array, registramos y retornamos lista vacía.
-                logger.warn("No se encontro el arreglo 'bubbles' en la respuesta de OCR");
-                return bubbles;
-            }
-
-            // Iteramos cada elemento del array y construimos objetos Bubble.
-            for (JsonNode node : bubblesNode) {
-                // Leemos cada campo con comprobaciones de nulos para evitar NPE.
-                JsonNode idNode = node.get("id");
-                String id = idNode != null ? idNode.asText() : null;
-                JsonNode xNode = node.get("x");
-                int x = xNode != null ? xNode.asInt() : 0;
-                JsonNode yNode = node.get("y");
-                int y = yNode != null ? yNode.asInt() : 0;
-                JsonNode widthNode = node.get("width");
-                int width = widthNode != null ? widthNode.asInt() : 0;
-                JsonNode heightNode = node.get("height");
-                int height = heightNode != null ? heightNode.asInt() : 0;
-                JsonNode textNode = node.get("text");
-                String text = textNode != null ? textNode.asText() : null;
-
-                // Creamos el Bubble con los valores extraidos. translatedText empieza en null.
-                Bubble bubble = new Bubble(id, x, y, width, height, text, null, false);
-                // Agregamos el Bubble a la lista de retorno.
-                bubbles.add(bubble);
-            }
-
-            // Registramos cuantas burbujas detectamos para facilitar el debug.
-            logger.info("Se detectaron {} globos en la respuesta de OCR", bubbles.size());
-            return bubbles;
-        } catch (Exception e) {
-            // En caso de cualquier error, lo registramos y devolvemos una lista vacía.
-            logger.error("Error al parsear la respuesta de OCR: {}", e.getMessage(), e);
-            return new ArrayList<>();
+    public List<Bubble> detectBubbles(String imageBase64) throws OcrException {
+        // Registramos que vamos a solicitar OCR japones al microservicio
+        logger.info("Solicitando OCR japones al microservidor Flask");
+        // Validamos que el cliente exista antes de usarlo
+        if (flaskClient == null) {
+            throw new OcrException("FlaskClient no configurado para MangaOcrProvider");
         }
+        // Llamamos al cliente que hace la solicitud HTTP y devuelve el JSON crudo
+        String response = flaskClient.performJapaneseOcr(imageBase64);
+        // Si no hubo respuesta incluimos el detalle del error de Flask
+        if (response == null) {
+            String detail = flaskClient.getLastError();
+            throw new OcrException("fallo el OCR japones en Flask"
+                    + (detail != null ? ": " + detail : ": sin respuesta del microservidor"));
+        }
+        // Parseamos la respuesta con el parser compartido
+        List<Bubble> bubbles = OcrResponseParser.parse(response);
+        // Registramos cuantos globos se detectaron para facilitar el debug
+        logger.info("Se detectaron {} globos en la respuesta de OCR japones", bubbles.size());
+        return bubbles;
     }
 
-    // (Se eliminaron métodos auxiliares de parseo por regex; ahora usamos Jackson.)
+    /**
+     * Devuelve el idioma soportado por este provider.
+     * @return "ja"
+     */
+    @Override
+    public String getSupportedLanguage() {
+        // Este provider esta especializado en japones
+        return "ja";
+    }
 }
-
