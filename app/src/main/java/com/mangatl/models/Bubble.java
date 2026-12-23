@@ -25,6 +25,12 @@ public class Bubble {
     private boolean editedByUser;
     // Marca si el globo fue creado manualmente por el usuario (seleccion de zona).
     private boolean manual;
+    // Estilo tipografico del texto traducido (valores seguros por defecto)
+    private TextStyle style = new TextStyle();
+    // Visibilidad del bloque en preview y exportacion
+    private boolean visible = true;
+    // Estado editorial del bloque en el flujo de scanlation
+    private BlockState state = BlockState.DETECTED;
 
     /**
      * Constructor vacío para frameworks y serialización.
@@ -40,6 +46,8 @@ public class Bubble {
         this.translatedText = null;
         this.editedByUser = false;
         this.manual = false;
+        this.style = new TextStyle();
+        this.visible = true;
     }
 
     /**
@@ -248,13 +256,73 @@ public class Bubble {
     }
 
     /**
+     * Devuelve el estilo tipografico del globo.
+     * @return estilo (nunca null)
+     */
+    public TextStyle getStyle() {
+        // Garantizamos siempre un estilo utilizable por el renderer
+        if (style == null) {
+            style = new TextStyle();
+        }
+        return style;
+    }
+
+    /**
+     * Establece el estilo tipografico del globo.
+     * @param style nuevo estilo (null restaurar valores seguros)
+     */
+    public void setStyle(TextStyle style) {
+        // Copiamos el estilo para evitar referencias compartidas accidentales
+        this.style = style != null ? style.copy() : new TextStyle();
+    }
+
+    /**
+     * Indica si el globo debe mostrarse en la vista previa y exportacion.
+     * @return true si es visible
+     */
+    public boolean isVisible() {
+        return visible;
+    }
+
+    /**
+     * Establece la visibilidad del globo.
+     * @param visible true para mostrar el texto
+     */
+    public void setVisible(boolean visible) {
+        this.visible = visible;
+    }
+
+    /**
+     * Devuelve el estado editorial del bloque.
+     * @return estado del bloque (nunca null)
+     */
+    public BlockState getState() {
+        if (state == null) {
+            state = BlockState.DETECTED;
+        }
+        return state;
+    }
+
+    /**
+     * Establece el estado editorial del bloque.
+     * @param state nuevo estado (null usa DETECTED)
+     */
+    public void setState(BlockState state) {
+        this.state = state != null ? state : BlockState.DETECTED;
+    }
+
+    /**
      * Crea una copia independiente del globo con los mismos datos.
      * Se usa para guardar snapshots de proyecto sin bloquear la UI.
      * @return nuevo Bubble con los mismos valores
      */
     public Bubble copy() {
-        // Copiamos todos los campos, incluida la marca manual.
-        return new Bubble(id, x, y, width, height, originalText, translatedText, editedByUser, manual);
+        // Copiamos todos los campos, incluida la marca manual, el estilo y el estado.
+        Bubble copy = new Bubble(id, x, y, width, height, originalText, translatedText, editedByUser, manual);
+        copy.style = style != null ? style.copy() : new TextStyle();
+        copy.visible = visible;
+        copy.state = getState();
+        return copy;
     }
 
     /**

@@ -1,0 +1,15 @@
+# Dependencias opcionales de OCR e inpainting real (instalar dentro de flask/venv)
+# Incluye las dependencias base de Flask y los motores pesados.
+-r requirements.txt
+
+# Inpainting de alta calidad y soporte JPEG/PNG
+opencv-python-headless>=4.8
+numpy>=1.24
+pillow>=10.0
+
+# OCR japones (manga-ocr; descarga su modelo la primera vez que se usa)
+manga-ocr
+
+# OCR coreano (PaddleOCR PP-OCRv5)
+paddleocr
+paddlepaddle

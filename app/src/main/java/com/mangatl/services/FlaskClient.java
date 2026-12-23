@@ -179,6 +179,71 @@ public class FlaskClient {
     }
 
     /**
+     * Realiza el inpainting enviando globos y mascaras opcionales (rect/polygon/brush).
+     * El contrato con Flask conserva el campo 'bubbles' y anade 'masks' solo si hay.
+     * @param imageBase64 imagen codificada en Base64
+     * @param bubbles globos con regiones a borrar
+     * @param masks mascaras adicionales de limpieza
+     * @return respuesta JSON cruda del servidor o null si ocurre un error
+     */
+    public String performInpaintWithMasks(String imageBase64, List<Bubble> bubbles, List<com.mangatl.models.CleaningMask> masks) {
+        logger.info("Realizando inpainting con mascaras en el microservidor Flask");
+        ObjectNode body = mapper.createObjectNode();
+        body.put("image", imageBase64);
+        ArrayNode bubbleArray = body.putArray("bubbles");
+        if (bubbles != null) {
+            for (Bubble bubble : bubbles) {
+                ObjectNode node = bubbleArray.addObject();
+                node.put("id", bubble.getId() != null ? bubble.getId() : "");
+                node.put("x", bubble.getX());
+                node.put("y", bubble.getY());
+                node.put("width", bubble.getWidth());
+                node.put("height", bubble.getHeight());
+            }
+        }
+        if (masks != null && !masks.isEmpty()) {
+            ArrayNode maskArray = body.putArray("masks");
+            for (com.mangatl.models.CleaningMask mask : masks) {
+                if (mask == null || mask.getRegion() == null) {
+                    continue;
+                }
+                com.mangatl.models.Region region = mask.getRegion();
+                String type = mask.getType() == null ? "rect" : mask.getType().trim().toLowerCase();
+                if (("polygon".equals(type) || "brush".equals(type)) && !region.getPolygon().isEmpty()) {
+                    ObjectNode node = maskArray.addObject();
+                    node.put("type", type);
+                    ArrayNode points = node.putArray("points");
+                    for (double[] point : region.getPolygon()) {
+                        ArrayNode pair = points.addArray();
+                        pair.add(point[0]);
+                        pair.add(point[1]);
+                    }
+                    if ("brush".equals(type)) {
+                        double radius = 6.0;
+                        String radiusText = mask.getParameters().get("radius");
+                        if (radiusText != null) {
+                            try {
+                                radius = Double.parseDouble(radiusText);
+                            } catch (NumberFormatException e) {
+                                radius = 6.0;
+                            }
+                        }
+                        node.put("radius", Math.max(1.0, radius));
+                    }
+                } else {
+                    ObjectNode node = maskArray.addObject();
+                    node.put("type", "rect");
+                    node.put("x", region.getX());
+                    node.put("y", region.getY());
+                    node.put("width", region.getWidth());
+                    node.put("height", region.getHeight());
+                }
+            }
+        }
+        return sendPostJson("/inpaint", body);
+    }
+
+    /**
      * Variante de compatibilidad que recibe los globos como JSON ya serializado.
      * @param imageBase64 imagen codificada en Base64
      * @param bubblesJson arreglo JSON con los globos

@@ -3,6 +3,7 @@
 
 # Build output
 app/target/
+app/dist/
 app/dependency-reduced-pom.xml
 flask/__pycache__/
 __pycache__/

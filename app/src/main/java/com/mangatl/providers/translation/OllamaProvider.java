@@ -133,6 +133,55 @@ public class OllamaProvider implements TranslationProvider {
     }
 
     /**
+     * Traduce con contexto limitado y glosario anadiendolos al prompt local.
+     * @param text texto original
+     * @param sourceLanguage idioma origen
+     * @param targetLanguage idioma destino
+     * @param context contexto limitado de pagina
+     * @param glossary glosario del proyecto
+     * @return traduccion limpia
+     * @throws TranslationException si Ollama falla
+     */
+    @Override
+    public String translateWithContext(String text, String sourceLanguage, String targetLanguage,
+                                       String context, java.util.Map<String, String> glossary)
+            throws TranslationException {
+        // Sin contexto adicional mantenemos exactamente el flujo clasico
+        if (context == null || context.trim().isEmpty()) {
+            if (glossary == null || glossary.isEmpty()) {
+                return translate(text, sourceLanguage, targetLanguage);
+            }
+        }
+        if (text == null || text.trim().isEmpty()) {
+            return text;
+        }
+        try {
+            StringBuilder extra = new StringBuilder();
+            if (context != null && !context.trim().isEmpty()) {
+                extra.append("Story context (use it only to disambiguate): ")
+                        .append(context.trim()).append("\n\n");
+            }
+            if (glossary != null && !glossary.isEmpty()) {
+                extra.append("Glossary (always use these preferred translations):\n");
+                for (java.util.Map.Entry<String, String> entry : glossary.entrySet()) {
+                    extra.append("- ").append(entry.getKey()).append(" = ")
+                            .append(entry.getValue()).append('\n');
+                }
+                extra.append('\n');
+            }
+            String prompt = extra + buildPrompt(text, sourceLanguage, targetLanguage, false);
+            String translated = requestTranslation(prompt);
+            logger.info("Texto traducido con Ollama y contexto (modelo {})", model);
+            return translated;
+        } catch (TranslationException e) {
+            throw e;
+        } catch (Exception e) {
+            logger.error("Error al traducir con Ollama: {}", e.getMessage(), e);
+            throw new TranslationException("no se pudo conectar con Ollama en " + baseUrl + ": " + e.getMessage(), e);
+        }
+    }
+
+    /**
      * Envia una peticion /api/generate y devuelve la respuesta limpia del modelo.
      * @param prompt texto del prompt a enviar
      * @return traduccion limpia sin comillas ni prefijos

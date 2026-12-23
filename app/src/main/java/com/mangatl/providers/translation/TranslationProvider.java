@@ -2,6 +2,9 @@ package com.mangatl.providers.translation;
 
 import com.mangatl.exceptions.TranslationException;
 
+import java.util.Collections;
+import java.util.Map;
+
 /**
  * TranslationProvider define el contrato que deben implementar los proveedores de traduccion.
  * Se utiliza el patron Strategy para poder cambiar entre distintos backends de traduccion
@@ -24,4 +27,29 @@ public interface TranslationProvider {
      * @return true si requiere credenciales (DeepL, Google), false si es local (Ollama)
      */
     boolean requiresApiKey();
+
+    /**
+     * Variante opcional con contexto y glosario. Por defecto delega en translate()
+     * para mantener compatibles los proveedores existentes.
+     * @param text texto original
+     * @param sourceLanguage idioma origen
+     * @param targetLanguage idioma destino
+     * @param context contexto limitado de pagina (puede ser vacio)
+     * @param glossary glosario del proyecto (puede ser vacio)
+     * @return traduccion
+     * @throws TranslationException si el proveedor falla
+     */
+    default String translateWithContext(String text, String sourceLanguage, String targetLanguage,
+                                        String context, Map<String, String> glossary)
+            throws TranslationException {
+        return translate(text, sourceLanguage, targetLanguage);
+    }
+
+    /**
+     * Devuelve un glosario vacio seguro para proveedores que no lo usen.
+     * @return mapa inmutable vacio
+     */
+    default Map<String, String> emptyGlossary() {
+        return Collections.emptyMap();
+    }
 }

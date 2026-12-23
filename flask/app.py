@@ -74,6 +74,48 @@ def _validate_bubbles_field(payload):
     return bubbles
 
 
+def _validate_masks_field(payload):
+    """Valida que 'masks' opcional sea una lista de mascaras con geometria numerica."""
+    masks = payload.get("masks", [])
+    if masks is None:
+        return []
+    if not isinstance(masks, list):
+        raise ValueError("el campo 'masks' debe ser una lista")
+    for mask in masks:
+        if not isinstance(mask, dict):
+            raise ValueError("cada mascara debe ser un objeto JSON")
+        kind = str(mask.get("type", "rect")).strip().lower()
+        if kind == "rect":
+            for key in ("x", "y", "width", "height"):
+                value = mask.get(key)
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    raise ValueError("la mascara rectangular requiere '%s' numerico" % key)
+            if mask["width"] <= 0 or mask["height"] <= 0:
+                raise ValueError("width y height de la mascara deben ser mayores que cero")
+        elif kind in ("polygon", "brush"):
+            points = mask.get("points")
+            minimum = 3 if kind == "polygon" else 1
+            if not isinstance(points, list) or len(points) < minimum:
+                raise ValueError("la mascara '%s' requiere al menos %d puntos" % (kind, minimum))
+            for point in points:
+                if isinstance(point, dict):
+                    coords = (point.get("x"), point.get("y"))
+                elif isinstance(point, (list, tuple)) and len(point) >= 2:
+                    coords = (point[0], point[1])
+                else:
+                    raise ValueError("cada punto de mascara debe ser [x, y] o {x, y}")
+                for value in coords:
+                    if isinstance(value, bool) or not isinstance(value, (int, float)):
+                        raise ValueError("las coordenadas de mascara deben ser numericas")
+            if kind == "brush":
+                radius = mask.get("radius", 6)
+                if isinstance(radius, bool) or not isinstance(radius, (int, float)) or radius <= 0:
+                    raise ValueError("el radio de la mascara debe ser numerico y mayor que cero")
+        else:
+            raise ValueError("tipo de mascara no soportado: %s" % kind)
+    return masks
+
+
 def create_app(engines=None, inpaint_func=None):
     """
     Crea la aplicacion Flask con sus dependencias inyectables.
@@ -207,11 +249,15 @@ def create_app(engines=None, inpaint_func=None):
         try:
             image_bytes = _decode_image_field(payload)
             bubbles = _validate_bubbles_field(payload)
+            masks = _validate_masks_field(payload)
         except ValueError as exc:
             return _error(str(exc), 400)
 
         try:
-            cleaned = inpaint_impl(image_bytes, bubbles)
+            if masks:
+                cleaned = inpaint_impl(image_bytes, bubbles, masks=masks)
+            else:
+                cleaned = inpaint_impl(image_bytes, bubbles)
         except inpainting.InpaintUnavailableError as exc:
             logger.warning("Inpainting no disponible: %s", exc)
             return _error(str(exc), 503)

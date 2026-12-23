@@ -45,9 +45,20 @@ Request:
   "image": "<base64>",
   "bubbles": [
     { "id": "1", "x": 10, "y": 20, "width": 100, "height": 50 }
+  ],
+  "masks": [
+    { "type": "rect", "x": 10, "y": 20, "width": 40, "height": 30 },
+    { "type": "polygon", "points": [[10, 10], [50, 10], [30, 40]] },
+    { "type": "brush", "points": [[20, 20], [30, 30]], "radius": 6 }
   ]
 }
 ```
+
+`masks` is optional; omitting it preserves the legacy `bubbles`-only contract.
+Supported mask types are `rect`, `polygon` (3+ points) and `brush` (1+ points
+with positive `radius`). Points may be `[x, y]` or `{"x": x, "y": y}`. Masks
+are clamped to the image; bubbles and masks covering more than 60% of the page
+area are ignored as a safety filter.
 
 Response:
 ```json
@@ -55,7 +66,8 @@ Response:
 ```
 
 Inpainting backend order: OpenCV (`cv2.inpaint` TELEA) → Pillow → pure-Python
-PNG codec (`flask/_png.py`). The fallback fills the bubble rectangles with white.
+PNG codec (`flask/_png.py`). The fallback fills the bubble rectangles and masks
+with white.
 
 ## Error responses
 All errors return JSON `{"error": "<mensaje>"}` with a proper HTTP status:

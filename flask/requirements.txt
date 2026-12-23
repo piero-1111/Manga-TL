@@ -1,0 +1,20 @@
+# Dependencias base del microservidor Flask (siempre necesarias)
+Flask>=3.0
+
+# --- Dependencias opcionales para OCR e inpainting real ---
+# Sin estas, /health funciona y /ocr/* responde 503 con un mensaje claro.
+# El inpainting de imagenes PNG funciona sin ellas gracias al respaldo en Python puro.
+#
+# Inpainting de alta calidad y soporte JPEG:
+# opencv-python-headless>=4.8
+# numpy>=1.24
+# pillow>=10.0
+#
+# OCR japones (modelo ~500 MB descargado bajo demanda):
+# manga-ocr
+# torch
+# pillow
+#
+# OCR coreano (PaddleOCR PP-OCRv5):
+# paddleocr
+# paddlepaddle
